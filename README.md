@@ -12,7 +12,7 @@ from a [Berglas](https://github.com/GoogleCloudPlatform/berglas)-style format to
 
 ## Installation
 
-Requires Node.js 22 or later.
+Requires Node.js 22.12 or later.
 
 ```sh
 npm install @jakspalding/gcp-secretsmanager

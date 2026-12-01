@@ -13,6 +13,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Only publish tags on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -26,4 +30,9 @@ jobs:
       - run: npm run build
       - run: npm run test:ci
       - run: npm run smoke
-      - run: npm publish --provenance --access public
+      - name: Publish (prereleases go to the "next" dist-tag)
+        run: |
+          case "$GITHUB_REF_NAME" in
+            *-*) npm publish --provenance --access public --tag next ;;
+            *)   npm publish --provenance --access public ;;
+          esac
