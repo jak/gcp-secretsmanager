@@ -40,14 +40,16 @@ e.g. `retrieveSecret<string>('sm://my-google-project/mysql-password')`
 
 Converts all process.env variables from their `sm://` format to the actual secret value.
 
-Secrets are fetched concurrently, and a URI used by several variables is fetched once. If any secret
-fails, `process.env` is left unchanged and a `SecretResolutionError` naming the variable is thrown.
+All `sm://` values are validated first; an invalid one throws an `Error` before anything is fetched.
+Secrets are then fetched concurrently, and a URI used by several variables is fetched once. If any
+secret fails, `process.env` is left unchanged and a `SecretResolutionError` naming the variable is thrown.
 
 ### SecretResolutionError
 
 Thrown when a secret can't be fetched. Properties:
 - `uri` (string): the secret URI that failed.
 - `envVar` (string | undefined): the environment variable, when thrown by `resolveProcessEnv`.
+- `code` (number | undefined): the gRPC status code from Secret Manager, e.g. `5` (NOT_FOUND) or `7` (PERMISSION_DENIED).
 - `cause`: the underlying error from Secret Manager.
 
 ## Examples

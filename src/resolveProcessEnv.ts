@@ -1,36 +1,46 @@
-import { secretError, SecretResolutionError } from "./errors.js";
-import { retrieveSecret } from "./retrieveSecret.js";
+import { secretError } from "./errors.js";
+import { accessSecret } from "./lib/accessSecret.js";
+import { parseSecretManagerUri } from "./lib/parseSecretManagerUri.js";
+import type { SecretReference } from "./lib/types.js";
 
 /**
  * Resolve all process.env variables that are secret manager references.
  *
- * Secrets are fetched concurrently and each distinct URI only once.
- * process.env is only modified if every secret resolves; otherwise a
- * SecretResolutionError naming the failing env var is thrown.
+ * Every URI is validated before anything is fetched (an invalid one throws
+ * an Error). Distinct URIs are then fetched once each, concurrently. The
+ * first failure rejects with a SecretResolutionError naming the env var,
+ * and process.env is only modified if every secret resolves.
  */
 export async function resolveProcessEnv(): Promise<void> {
   const refs = Object.entries(process.env).filter(
     (entry): entry is [string, string] => entry[1]?.startsWith("sm://") ?? false,
   );
 
-  const fetches = new Map<string, Promise<string>>();
-  for (const [, uri] of refs) {
-    if (!fetches.has(uri)) fetches.set(uri, retrieveSecret<string>(uri));
-  }
-
-  const results = await Promise.allSettled(fetches.values());
-  const values = new Map([...fetches.keys()].map((uri, i) => [uri, results[i]]));
-
+  // Validate everything first; first env var per URI is named in errors.
+  const references = new Map<string, { envVar: string; reference: SecretReference }>();
   for (const [envVar, uri] of refs) {
-    const result = values.get(uri)!;
-    if (result.status === "rejected") {
-      const cause =
-        result.reason instanceof SecretResolutionError ? result.reason.cause : result.reason;
-      throw secretError(uri, cause, envVar);
+    if (!references.has(uri)) {
+      references.set(uri, { envVar, reference: parseSecretManagerUri(uri) });
     }
   }
 
+  const fetches = new Map<string, Promise<string>>();
+  for (const [uri, { envVar, reference }] of references) {
+    fetches.set(
+      uri,
+      accessSecret<string>(reference).catch((cause) => {
+        throw secretError(uri, cause, envVar);
+      }),
+    );
+  }
+  // Avoid unhandled rejections from fetches still pending after the first failure.
+  for (const fetch of fetches.values()) fetch.catch(() => {});
+
+  const values = new Map(
+    await Promise.all([...fetches].map(async ([uri, fetch]) => [uri, await fetch] as const)),
+  );
+
   for (const [envVar, uri] of refs) {
-    process.env[envVar] = String((values.get(uri) as PromiseFulfilledResult<string>).value);
+    process.env[envVar] = String(values.get(uri));
   }
 }

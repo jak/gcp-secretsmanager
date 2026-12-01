@@ -65,6 +65,30 @@ describe("resolveProcessEnv", () => {
     expect(err).toMatchObject({ envVar: "B", uri: "sm://p1-proj/b" });
     expect((err as Error).message).toContain("NOT_FOUND");
     expect(process.env.A).toEqual("sm://p1-proj/a");
+    expect(process.env.B).toEqual("sm://p1-proj/b");
+  });
+
+  it("rejects an invalid URI before fetching anything", async () => {
+    vi.stubEnv("A", "sm://p1-proj/a");
+    vi.stubEnv("BAD", "sm://p1-proj/a/b");
+    accessSecretVersionMock.mockResolvedValue(payload("va"));
+
+    await expect((await load()).resolveProcessEnv()).rejects.toThrow(/^Invalid secret URI "sm:\/\/p1-proj\/a\/b"/);
+    expect(accessSecretVersionMock).not.toHaveBeenCalled();
+    expect(process.env.A).toEqual("sm://p1-proj/a");
+  });
+
+  it("fails fast without waiting for slower secrets", async () => {
+    vi.stubEnv("SLOW", "sm://p1-proj/slow");
+    vi.stubEnv("FAILS", "sm://p1-proj/fails");
+    accessSecretVersionMock.mockImplementation(({ name }: { name: string }) =>
+      name.includes("/fails/")
+        ? Promise.reject(new Error("7 PERMISSION_DENIED"))
+        : new Promise(() => {}),
+    );
+
+    await expect((await load()).resolveProcessEnv()).rejects.toMatchObject({ envVar: "FAILS" });
+    expect(process.env.SLOW).toEqual("sm://p1-proj/slow");
   });
 
   it("fetches secrets concurrently", async () => {
@@ -79,5 +103,6 @@ describe("resolveProcessEnv", () => {
     await vi.waitFor(() => expect(pending).toHaveLength(2));
     pending.forEach((release) => release());
     await done;
+    expect([process.env.A, process.env.B]).toEqual(["v", "v"]);
   });
 });

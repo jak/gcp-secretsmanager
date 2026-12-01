@@ -67,4 +67,13 @@ describe("retrieveSecret", () => {
     expect((err as Error).message).toContain("PERMISSION_DENIED");
     expect((err as Error).message).toContain("sm://test-project/a");
   });
+
+  it("exposes the gRPC status code on SecretResolutionError", async () => {
+    const { retrieveSecret } = await load();
+    accessSecretVersionMock.mockRejectedValue(
+      Object.assign(new Error("5 NOT_FOUND: missing"), { code: 5 }),
+    );
+
+    await expect(retrieveSecret("sm://test-project/a")).rejects.toMatchObject({ code: 5 });
+  });
 });
