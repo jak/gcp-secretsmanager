@@ -1,48 +1,36 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+const helper = await vi.hoisted(() => import("./test/mockSecretManager.js"));
+const { accessSecretVersionMock, clientConstructor, payload } = helper;
 
-let accessSecretVersionMock = vi.fn();
-vi.mock("@google-cloud/secret-manager", async () => {
-  const secretManager = await vi.importActual("@google-cloud/secret-manager");
+vi.mock("@google-cloud/secret-manager", (importOriginal) =>
+  helper.mockSecretManagerModule(importOriginal),
+);
 
-  return {
-    ...secretManager,
-    SecretManagerServiceClient: vi.fn().mockImplementation(() => ({
-      accessSecretVersion: accessSecretVersionMock,
-    })),
-  };
-});
+const load = () => import("./index.js");
 
 describe("retrieveSecret", () => {
-  afterEach(() => {
+  beforeEach(() => {
+    vi.resetModules();
     vi.clearAllMocks();
   });
 
-  it("should fetch the latest secret from GCP Secret Manager by default", async () => {
-    const { retrieveSecret } = await import("./retrieveSecret");
-    const expectedSecret = "test-secret";
-    accessSecretVersionMock.mockResolvedValue([
-      { payload: { data: expectedSecret } },
-    ]);
+  it("fetches the latest version by default", async () => {
+    const { retrieveSecret } = await load();
+    accessSecretVersionMock.mockResolvedValue(payload("test-secret"));
 
     const secret = await retrieveSecret("sm://test-project/test-secret-name");
 
-    expect(secret).toEqual(expectedSecret);
-
+    expect(String(secret)).toEqual("test-secret");
     expect(accessSecretVersionMock).toHaveBeenCalledWith({
       name: "projects/test-project/secrets/test-secret-name/versions/latest",
     });
   });
 
-  it("should fetch the specified version secret from GCP Secret Manager when provided", async () => {
-    const { retrieveSecret } = await import("./retrieveSecret");
-    const expectedSecret = "test-secret";
-    accessSecretVersionMock.mockResolvedValue([
-      { payload: { data: expectedSecret } },
-    ]);
+  it("fetches the specified version when provided", async () => {
+    const { retrieveSecret } = await load();
+    accessSecretVersionMock.mockResolvedValue(payload("test-secret"));
 
-    const secret = await retrieveSecret("sm://test-project/test-secret-name#5");
-
-    expect(secret).toEqual(expectedSecret);
+    await retrieveSecret("sm://test-project/test-secret-name#5");
 
     expect(accessSecretVersionMock).toHaveBeenCalledWith({
       name: "projects/test-project/secrets/test-secret-name/versions/5",
@@ -50,11 +38,33 @@ describe("retrieveSecret", () => {
   });
 
   it("throws when the secret version has no payload", async () => {
-    const { retrieveSecret } = await import("./retrieveSecret");
+    const { retrieveSecret } = await load();
     accessSecretVersionMock.mockResolvedValue([{ payload: null }]);
 
     await expect(retrieveSecret("sm://test-project/n")).rejects.toThrow(
       "projects/test-project/secrets/n/versions/latest",
     );
+  });
+
+  it("reuses a single client across calls", async () => {
+    const { retrieveSecret } = await load();
+    accessSecretVersionMock.mockResolvedValue(payload("x"));
+
+    await retrieveSecret("sm://test-project/a");
+    await retrieveSecret("sm://test-project/b");
+
+    expect(await clientConstructor()).toHaveBeenCalledTimes(1);
+  });
+
+  it("wraps gRPC failures in SecretResolutionError naming the URI", async () => {
+    const { retrieveSecret, SecretResolutionError } = await load();
+    accessSecretVersionMock.mockRejectedValue(new Error("7 PERMISSION_DENIED: nope"));
+
+    const err = await retrieveSecret("sm://test-project/a").catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(SecretResolutionError);
+    expect(err).toMatchObject({ uri: "sm://test-project/a" });
+    expect((err as Error).message).toContain("PERMISSION_DENIED");
+    expect((err as Error).message).toContain("sm://test-project/a");
   });
 });
