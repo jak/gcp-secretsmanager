@@ -23,7 +23,7 @@
   "license": "MIT",
   "description": "Fetch secrets from Google Cloud Secret Manager and resolve Berglas-style sm:// environment variables",
   "devDependencies": {
-    "@types/node": "^22.20.7",
+    "@types/node": "^26.6.11",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"
   },
