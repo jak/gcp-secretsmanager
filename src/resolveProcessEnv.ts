@@ -1,7 +1,8 @@
 import { secretError } from "./errors.js";
 import { accessSecret, decodeUtf8 } from "./lib/accessSecret.js";
 import { parseSecretManagerUri } from "./lib/parseSecretManagerUri.js";
-import type { SecretReference } from "./lib/types.js";
+import { clientFor } from "./lib/client.js";
+import type { SecretOptions, SecretReference } from "./lib/types.js";
 
 /**
  * Resolve all process.env variables that are secret manager references.
@@ -11,7 +12,7 @@ import type { SecretReference } from "./lib/types.js";
  * first failure rejects with a SecretResolutionError naming the env var,
  * and process.env is only modified if every secret resolves.
  */
-export async function resolveProcessEnv(): Promise<void> {
+export async function resolveProcessEnv(options?: SecretOptions): Promise<void> {
   const refs = Object.entries(process.env).filter(
     (entry): entry is [string, string] => entry[1]?.startsWith("sm://") ?? false,
   );
@@ -28,7 +29,7 @@ export async function resolveProcessEnv(): Promise<void> {
   for (const [uri, { envVar, reference }] of references) {
     fetches.set(
       uri,
-      accessSecret(reference).then(decodeUtf8).catch((cause) => {
+      accessSecret(reference, clientFor(reference, options)).then(decodeUtf8).catch((cause) => {
         throw secretError(uri, cause, envVar);
       }),
     );

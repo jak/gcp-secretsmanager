@@ -114,4 +114,14 @@ describe("resolveProcessEnv", () => {
 
     expect(process.env.A).toBe("pässwörd ✓");
   });
+
+  it("resolves env vars with a supplied client", async () => {
+    vi.stubEnv("A", "sm://p1-proj/a");
+    const client = { accessSecretVersion: vi.fn().mockResolvedValue(payload("va")) };
+
+    await (await load()).resolveProcessEnv({ client: client as any });
+
+    expect(process.env.A).toBe("va");
+    expect(accessSecretVersionMock).not.toHaveBeenCalled();
+  });
 });

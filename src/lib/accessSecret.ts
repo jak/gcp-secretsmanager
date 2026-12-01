@@ -1,15 +1,19 @@
-import { getClient } from "./client.js";
+import type { SecretManagerServiceClient } from "@google-cloud/secret-manager";
 import type { SecretReference } from "./types.js";
 
-function referenceToName({ project, name, version }: SecretReference): string {
-  return `projects/${project}/secrets/${name}/versions/${version}`;
+function referenceToName({ project, location, name, version }: SecretReference): string {
+  const parent = location ? `projects/${project}/locations/${location}` : `projects/${project}`;
+  return `${parent}/secrets/${name}/versions/${version}`;
 }
 
 /** Fetch a secret version's payload as raw bytes. */
-export async function accessSecret(reference: SecretReference): Promise<Uint8Array> {
+export async function accessSecret(
+  reference: SecretReference,
+  client: SecretManagerServiceClient,
+): Promise<Uint8Array> {
   const name = referenceToName(reference);
 
-  const [response] = await getClient().accessSecretVersion({ name });
+  const [response] = await client.accessSecretVersion({ name });
 
   const data = response.payload?.data;
   if (data == null) {

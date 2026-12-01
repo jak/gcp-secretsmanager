@@ -118,3 +118,47 @@ describe("retrieveSecretBytes", () => {
     expect([...(await retrieveSecretBytes("sm://test-project/a"))]).toEqual([0xe2, 0x9c, 0x93]);
   });
 });
+
+describe("client options and regional secrets", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.clearAllMocks();
+  });
+
+  it("uses the regional resource name and endpoint for sm://project/location/name", async () => {
+    const { retrieveSecret } = await load();
+    accessSecretVersionMock.mockResolvedValue(payload("x"));
+
+    await retrieveSecret("sm://test-project/europe-west2/n#3");
+
+    expect(accessSecretVersionMock).toHaveBeenCalledWith({
+      name: "projects/test-project/locations/europe-west2/secrets/n/versions/3",
+    });
+    expect(await clientConstructor()).toHaveBeenCalledWith(
+      expect.objectContaining({ apiEndpoint: "secretmanager.europe-west2.rep.googleapis.com" }),
+    );
+  });
+
+  it("uses a supplied client instead of constructing one", async () => {
+    const { retrieveSecret } = await load();
+    const client = { accessSecretVersion: vi.fn().mockResolvedValue(payload("from-client")) };
+
+    const secret = await retrieveSecret("sm://test-project/n", { client: client as any });
+
+    expect(secret).toBe("from-client");
+    expect(await clientConstructor()).not.toHaveBeenCalled();
+  });
+
+  it("passes clientOptions to the client and reuses it for the same options object", async () => {
+    const { retrieveSecret, retrieveSecretBytes } = await load();
+    accessSecretVersionMock.mockResolvedValue(payload("x"));
+    const clientOptions = { projectId: "other-project" };
+
+    await retrieveSecret("sm://test-project/a", { clientOptions });
+    await retrieveSecretBytes("sm://test-project/b", { clientOptions });
+
+    const ctor = await clientConstructor();
+    expect(ctor).toHaveBeenCalledTimes(1);
+    expect(ctor).toHaveBeenCalledWith(expect.objectContaining({ projectId: "other-project" }));
+  });
+});
