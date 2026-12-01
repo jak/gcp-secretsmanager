@@ -19,6 +19,19 @@ describe("parseSecretManagerUri", () => {
   });
 
   it.each([
+    ["tempfile", "tempfile"],
+    ["tmpfile", "tmpfile"],
+    ["%2Fetc%2Fapp%2Fkey.pem", "/etc/app/key.pem"],
+  ])("parses destination=%s", (raw, destination) => {
+    expect(parseSecretManagerUri(`sm://my-project/n?destination=${raw}#2`)).toEqual({
+      project: "my-project",
+      name: "n",
+      version: "2",
+      destination,
+    });
+  });
+
+  it.each([
     "https://my-project/n",
     "sm://my-project",
     "sm://my-project/",
@@ -29,7 +42,8 @@ describe("parseSecretManagerUri", () => {
     "sm://my-project/europe-west2/a/b",
     "sm://ab/n",
     "sm://my-project/bad.name",
-    "sm://my-project/n?destination=tempfile",
+    "sm://my-project/n?other=1",
+    "sm://my-project/n?destination=tempfile&other=1",
     "not a uri",
   ])("rejects %s", (uri) => {
     expect(() => parseSecretManagerUri(uri)).toThrow(/^Invalid secret URI/);

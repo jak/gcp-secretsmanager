@@ -1,3 +1,6 @@
+import { mkdtempSync, readFileSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const helper = await vi.hoisted(() => import("./test/mockSecretManager.js"));
 const { accessSecretVersionMock, clientConstructor, payload } = helper;
@@ -123,5 +126,36 @@ describe("resolveProcessEnv", () => {
 
     expect(process.env.A).toBe("va");
     expect(accessSecretVersionMock).not.toHaveBeenCalled();
+  });
+
+  it.each(["tempfile", "tmpfile"])("writes ?destination=%s secrets to a private temp file", async (dest) => {
+    vi.stubEnv("CERT", `sm://p1-proj/cert?destination=${dest}`);
+    accessSecretVersionMock.mockResolvedValue(payload("-----BEGIN CERT-----"));
+
+    await (await load()).resolveProcessEnv();
+
+    const path = process.env.CERT!;
+    expect(dirname(path)).toBe(tmpdir());
+    expect(basename(path)).toMatch(/^berglas-/);
+    expect(readFileSync(path, "utf8")).toBe("-----BEGIN CERT-----");
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+  });
+
+  it("writes ?destination=<path> secrets to that path", async () => {
+    const path = join(mkdtempSync(join(tmpdir(), "gcp-sm-test-")), "key.bin");
+    vi.stubEnv("KEY", `sm://p1-proj/key?destination=${encodeURIComponent(path)}`);
+    accessSecretVersionMock.mockResolvedValue([{ payload: { data: Uint8Array.of(0xff, 0x00) } }]);
+
+    await (await load()).resolveProcessEnv();
+
+    expect(process.env.KEY).toBe(path);
+    expect([...readFileSync(path)]).toEqual([0xff, 0x00]);
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+  });
+
+  it("ignores destination in retrieveSecret", async () => {
+    accessSecretVersionMock.mockResolvedValue(payload("v"));
+
+    expect(await (await load()).retrieveSecret("sm://p1-proj/a?destination=tempfile")).toBe("v");
   });
 });

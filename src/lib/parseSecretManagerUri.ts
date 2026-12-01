@@ -21,7 +21,11 @@ export function parseSecretManagerUri(uri: string): SecretReference {
   }
 
   if (u.protocol !== "sm:") fail(`expected scheme sm://, got ${u.protocol}//`);
-  if (u.search) fail("query parameters are not supported");
+  const params = [...u.searchParams.keys()];
+  if (params.some((key) => key !== "destination") || params.length > 1) {
+    fail("only a single ?destination= query parameter is supported");
+  }
+  const destination = u.searchParams.get("destination") || undefined;
 
   const project = u.host;
   // sm://project/name (global) or sm://project/location/name (regional, a
@@ -42,5 +46,6 @@ export function parseSecretManagerUri(uri: string): SecretReference {
     ...(location && { location }),
     name,
     version: version || "latest",
+    ...(destination && { destination }),
   };
 }

@@ -6,6 +6,8 @@ export interface SecretReference {
   location?: string;
   name: string;
   version: string;
+  /** Berglas `?destination=`: "tempfile", "tmpfile", or a file path. */
+  destination?: string;
 }
 
 /** Options accepted by the SecretManagerServiceClient constructor. */
