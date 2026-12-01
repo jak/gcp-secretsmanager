@@ -48,4 +48,13 @@ describe("retrieveSecret", () => {
       name: "projects/test-project/secrets/test-secret-name/versions/5",
     });
   });
+
+  it("throws when the secret version has no payload", async () => {
+    const { retrieveSecret } = await import("./retrieveSecret");
+    accessSecretVersionMock.mockResolvedValue([{ payload: null }]);
+
+    await expect(retrieveSecret("sm://p/n")).rejects.toThrow(
+      "projects/p/secrets/n/versions/latest",
+    );
+  });
 });

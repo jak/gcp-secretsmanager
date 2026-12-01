@@ -1,5 +1,5 @@
-import { accessSecret } from "./lib/accessSecret";
-import { parseSecretManagerUri } from "./lib/parseSecretManagerUri";
+import { accessSecret } from "./lib/accessSecret.js";
+import { parseSecretManagerUri } from "./lib/parseSecretManagerUri.js";
 
 /**
  * Fetch a Secret from Google Secrets Manager.

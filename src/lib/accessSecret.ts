@@ -1,5 +1,5 @@
 import { SecretManagerServiceClient } from "@google-cloud/secret-manager";
-import { SecretReference } from "./types";
+import type { SecretReference } from "./types.js";
 
 function referenceToName(reference: SecretReference): string {
   const project = reference.project;
@@ -20,5 +20,10 @@ export async function accessSecret<T extends string | Uint8Array>(
     name,
   });
 
-  return response.payload?.data as T;
+  const data = response.payload?.data;
+  if (data == null) {
+    throw new Error(`Secret ${name} has no payload`);
+  }
+
+  return data as T;
 }

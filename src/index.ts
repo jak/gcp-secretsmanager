@@ -1,5 +1,5 @@
-import { resolveProcessEnv } from "./resolveProcessEnv";
-import { retrieveSecret } from "./retrieveSecret";
+import { resolveProcessEnv } from "./resolveProcessEnv.js";
+import { retrieveSecret } from "./retrieveSecret.js";
 
 export {
   retrieveSecret,

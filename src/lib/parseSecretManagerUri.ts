@@ -1,4 +1,4 @@
-import { SecretReference } from "./types";
+import type { SecretReference } from "./types.js";
 
 export function parseSecretManagerUri(uri: string): SecretReference {
   const u = new URL(uri);

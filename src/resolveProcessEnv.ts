@@ -1,4 +1,4 @@
-import { retrieveSecret } from "./retrieveSecret";
+import { retrieveSecret } from "./retrieveSecret.js";
 
 /**
  * Resolve all process.env variables that are secret manager references.
