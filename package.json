@@ -11,10 +11,17 @@
     "smoke": "node scripts/smoke.mjs",
     "prepublishOnly": "npm run build && npm run test:ci"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "description": "",
+  "keywords": [
+    "gcp",
+    "google-cloud",
+    "secret-manager",
+    "berglas",
+    "secrets",
+    "env"
+  ],
+  "author": "Jak Spalding",
+  "license": "MIT",
+  "description": "Fetch secrets from Google Cloud Secret Manager and resolve Berglas-style sm:// environment variables",
   "devDependencies": {
     "@types/node": "^22.20.7",
     "typescript": "^5.9.3",
@@ -34,5 +41,13 @@
   ],
   "engines": {
     "node": ">=22"
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jak/gcp-secretsmanager.git"
+  },
+  "bugs": {
+    "url": "https://github.com/jak/gcp-secretsmanager/issues"
+  },
+  "homepage": "https://github.com/jak/gcp-secretsmanager#readme"
 }
