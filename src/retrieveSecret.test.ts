@@ -132,11 +132,12 @@ describe("retrieveSecretBytes", () => {
     expect([...bytes]).toEqual([0xff, 0x00, 0x41]);
   });
 
-  it("encodes a string payload as UTF-8 bytes", async () => {
-    const { retrieveSecretBytes } = await load();
-    accessSecretVersionMock.mockResolvedValue([{ payload: { data: "✓" } }]);
+  it("decodes a string payload as base64, the protobuf JSON form of bytes", async () => {
+    const { retrieveSecret, retrieveSecretBytes } = await load();
+    accessSecretVersionMock.mockResolvedValue([{ payload: { data: "c2VjcmV0" } }]);
 
-    expect([...(await retrieveSecretBytes("sm://test-project/a"))]).toEqual([0xe2, 0x9c, 0x93]);
+    expect(await retrieveSecret("sm://test-project/a")).toBe("secret");
+    expect([...(await retrieveSecretBytes("sm://test-project/b"))]).toEqual([...Buffer.from("secret")]);
   });
 });
 

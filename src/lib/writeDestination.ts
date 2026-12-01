@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { open } from "node:fs/promises";
+import { open, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -22,10 +22,16 @@ export async function writeDestination(destination: string, data: Uint8Array): P
 
   const file = await open(path, temp ? "wx" : "w", 0o600);
   try {
-    await file.chmod(0o600);
-    await file.writeFile(data);
-  } finally {
-    await file.close();
+    try {
+      await file.chmod(0o600);
+      await file.writeFile(data);
+    } finally {
+      await file.close();
+    }
+  } catch (err) {
+    // Don't leave a partially written secret behind in a file we created.
+    if (temp) await rm(path, { force: true });
+    throw err;
   }
   return path;
 }

@@ -20,7 +20,8 @@ export async function accessSecret(
     throw new Error(`Secret ${name} has no payload`);
   }
 
-  return typeof data === "string" ? new TextEncoder().encode(data) : data;
+  // A string is the protobuf JSON form of a bytes field: base64.
+  return typeof data === "string" ? new Uint8Array(Buffer.from(data, "base64")) : data;
 }
 
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
