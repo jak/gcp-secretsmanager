@@ -24,7 +24,7 @@
   "description": "Fetch secrets from Google Cloud Secret Manager and resolve Berglas-style sm:// environment variables",
   "devDependencies": {
     "@types/node": "^22.20.7",
-    "typescript": "^5.9.3",
+    "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   },
   "dependencies": {
