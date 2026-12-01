@@ -11,6 +11,9 @@ from a [Berglas](https://github.com/GoogleCloudPlatform/berglas)-style format to
 - [License](#license)
 
 ## Installation
+
+Requires Node.js 22.12 or later.
+
 ```sh
 npm install @jakspalding/gcp-secretsmanager
 ```
@@ -62,7 +65,7 @@ import { retrieveSecret } from '@jakspalding/gcp-secretsmanager';
 async function printSecret() {
   const secret = 'sm://google-project-name/secret-name'; // you could use process.env here
   const value = await retrieveSecret<string>(secret);
-  console.log(secret);
+  console.log(value);
 }
 
 printSecret();
@@ -70,7 +73,7 @@ printSecret();
 
 ### resolveProcessEnv
 
-For NextJS, you can use it in `nextjs.config.mjs`:
+For Next.js, you can use it in `next.config.mjs`:
 
 ```js
 import { resolveProcessEnv } from '@jakspalding/gcp-secretsmanager';
