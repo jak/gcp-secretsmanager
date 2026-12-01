@@ -23,6 +23,8 @@ try {
     if (missing.length) { console.error("missing exports:", missing); process.exit(1); }
   `;
   run("node", ["--input-type=module", "-e", check], work);
+  // require(esm) (Node >= 20.19 / 22.12) and CJS-condition resolvers such as Jest.
+  run("node", ["-e", 'require("@jakspalding/gcp-secretsmanager")'], work);
   console.log("smoke: OK");
 } catch (err) {
   console.error("smoke: FAILED");
