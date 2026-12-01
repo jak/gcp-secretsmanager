@@ -1,3 +1,4 @@
+import { secretError } from "./errors.js";
 import { accessSecret } from "./lib/accessSecret.js";
 import { parseSecretManagerUri } from "./lib/parseSecretManagerUri.js";
 
@@ -10,12 +11,17 @@ import { parseSecretManagerUri } from "./lib/parseSecretManagerUri.js";
  * If you need a specific version, use the format:
  *  sm://project/name#version
  *
- * @param uri
+ * Invalid URIs throw an Error; failures fetching the secret throw a
+ * SecretResolutionError.
  */
 export async function retrieveSecret<T extends string | Uint8Array>(
   uri: string,
 ): Promise<T> {
-  const secretReference = parseSecretManagerUri(uri);
+  const reference = parseSecretManagerUri(uri);
 
-  return await accessSecret<T>(secretReference);
+  try {
+    return await accessSecret<T>(reference);
+  } catch (cause) {
+    throw secretError(uri, cause);
+  }
 }
