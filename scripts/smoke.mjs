@@ -19,7 +19,7 @@ try {
 
   const check = `
     const m = await import("@jakspalding/gcp-secretsmanager");
-    const missing = ["retrieveSecret", "resolveProcessEnv"].filter((k) => typeof m[k] !== "function");
+    const missing = ["retrieveSecret", "retrieveSecretBytes", "resolveProcessEnv"].filter((k) => typeof m[k] !== "function");
     if (missing.length) { console.error("missing exports:", missing); process.exit(1); }
   `;
   run("node", ["--input-type=module", "-e", check], work);

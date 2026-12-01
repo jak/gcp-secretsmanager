@@ -105,4 +105,13 @@ describe("resolveProcessEnv", () => {
     await done;
     expect([process.env.A, process.env.B]).toEqual(["v", "v"]);
   });
+
+  it("decodes multi-byte UTF-8 secrets into env vars", async () => {
+    vi.stubEnv("A", "sm://p1-proj/a");
+    accessSecretVersionMock.mockResolvedValue(payload("pässwörd ✓"));
+
+    await (await load()).resolveProcessEnv();
+
+    expect(process.env.A).toBe("pässwörd ✓");
+  });
 });

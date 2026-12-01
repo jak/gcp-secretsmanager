@@ -1,5 +1,5 @@
 import { secretError } from "./errors.js";
-import { accessSecret } from "./lib/accessSecret.js";
+import { accessSecret, decodeUtf8 } from "./lib/accessSecret.js";
 import { parseSecretManagerUri } from "./lib/parseSecretManagerUri.js";
 import type { SecretReference } from "./lib/types.js";
 
@@ -28,7 +28,7 @@ export async function resolveProcessEnv(): Promise<void> {
   for (const [uri, { envVar, reference }] of references) {
     fetches.set(
       uri,
-      accessSecret<string>(reference).catch((cause) => {
+      accessSecret(reference).then(decodeUtf8).catch((cause) => {
         throw secretError(uri, cause, envVar);
       }),
     );
@@ -41,6 +41,6 @@ export async function resolveProcessEnv(): Promise<void> {
   );
 
   for (const [envVar, uri] of refs) {
-    process.env[envVar] = String(values.get(uri));
+    process.env[envVar] = values.get(uri)!;
   }
 }

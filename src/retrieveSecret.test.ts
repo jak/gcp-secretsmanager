@@ -20,7 +20,7 @@ describe("retrieveSecret", () => {
 
     const secret = await retrieveSecret("sm://test-project/test-secret-name");
 
-    expect(String(secret)).toEqual("test-secret");
+    expect(secret).toBe("test-secret");
     expect(accessSecretVersionMock).toHaveBeenCalledWith({
       name: "projects/test-project/secrets/test-secret-name/versions/latest",
     });
@@ -75,5 +75,46 @@ describe("retrieveSecret", () => {
     );
 
     await expect(retrieveSecret("sm://test-project/a")).rejects.toMatchObject({ code: 5 });
+  });
+
+  it("decodes the payload as UTF-8 and returns a string", async () => {
+    const { retrieveSecret } = await load();
+    accessSecretVersionMock.mockResolvedValue(payload("héllo ✓"));
+
+    const secret = await retrieveSecret("sm://test-project/a");
+
+    expect(typeof secret).toBe("string");
+    expect(secret).toBe("héllo ✓");
+  });
+
+  it("rejects payloads that are not valid UTF-8", async () => {
+    const { retrieveSecret, SecretResolutionError } = await load();
+    accessSecretVersionMock.mockResolvedValue([{ payload: { data: Uint8Array.of(0xff) } }]);
+
+    await expect(retrieveSecret("sm://test-project/a")).rejects.toBeInstanceOf(SecretResolutionError);
+  });
+});
+
+describe("retrieveSecretBytes", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.clearAllMocks();
+  });
+
+  it("returns the raw payload bytes", async () => {
+    const { retrieveSecretBytes } = await load();
+    accessSecretVersionMock.mockResolvedValue([{ payload: { data: Uint8Array.of(0xff, 0x00, 0x41) } }]);
+
+    const bytes = await retrieveSecretBytes("sm://test-project/a");
+
+    expect(bytes).toBeInstanceOf(Uint8Array);
+    expect([...bytes]).toEqual([0xff, 0x00, 0x41]);
+  });
+
+  it("encodes a string payload as UTF-8 bytes", async () => {
+    const { retrieveSecretBytes } = await load();
+    accessSecretVersionMock.mockResolvedValue([{ payload: { data: "✓" } }]);
+
+    expect([...(await retrieveSecretBytes("sm://test-project/a"))]).toEqual([0xe2, 0x9c, 0x93]);
   });
 });
