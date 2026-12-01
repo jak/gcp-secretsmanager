@@ -1,5 +1,5 @@
 import { SecretManagerServiceClient } from "@google-cloud/secret-manager";
-import { SecretReference } from "./types";
+import type { SecretReference } from "./types.js";
 
 function referenceToName(reference: SecretReference): string {
   const project = reference.project;

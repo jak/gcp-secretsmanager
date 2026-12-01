@@ -1,0 +1,32 @@
+// Packs the package, installs the tarball into a throwaway project and imports
+// it with plain Node ESM (no bundler) — the way a consumer would.
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+const root = resolve(import.meta.dirname, "..");
+const work = mkdtempSync(join(tmpdir(), "gcp-sm-smoke-"));
+const run = (cmd, args, cwd) =>
+  execFileSync(cmd, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
+
+try {
+  const [{ filename }] = JSON.parse(
+    run("npm", ["pack", "--json", "--pack-destination", work], root),
+  );
+  writeFileSync(join(work, "package.json"), JSON.stringify({ name: "smoke", type: "module" }));
+  run("npm", ["install", "--no-audit", "--no-fund", join(work, filename)], work);
+
+  const check = `
+    const m = await import("@jakspalding/gcp-secretsmanager");
+    const missing = ["retrieveSecret", "resolveProcessEnv"].filter((k) => typeof m[k] !== "function");
+    if (missing.length) { console.error("missing exports:", missing); process.exit(1); }
+  `;
+  run("node", ["--input-type=module", "-e", check], work);
+  console.log("smoke: OK");
+} catch (err) {
+  console.error("smoke: FAILED");
+  process.exitCode = 1;
+} finally {
+  rmSync(work, { recursive: true, force: true });
+}
