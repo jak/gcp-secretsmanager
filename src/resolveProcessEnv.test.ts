@@ -36,4 +36,14 @@ describe("resolveProcessEnv", () => {
       name: "projects/env-test-project/secrets/env-test-secret-name/versions/latest",
     });
   });
+
+  it("leaves the env var untouched when the secret has no payload", async () => {
+    vi.stubEnv("A_SECRET", "sm://p/n");
+
+    const { resolveProcessEnv } = await import("./resolveProcessEnv");
+    accessSecretVersionMock.mockResolvedValue([{ payload: {} }]);
+
+    await expect(resolveProcessEnv()).rejects.toThrow();
+    expect(process.env.A_SECRET).toEqual("sm://p/n");
+  });
 });

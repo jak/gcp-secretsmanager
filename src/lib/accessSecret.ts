@@ -20,5 +20,10 @@ export async function accessSecret<T extends string | Uint8Array>(
     name,
   });
 
-  return response.payload?.data as T;
+  const data = response.payload?.data;
+  if (data == null) {
+    throw new Error(`Secret ${name} has no payload`);
+  }
+
+  return data as T;
 }
