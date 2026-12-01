@@ -53,8 +53,8 @@ describe("retrieveSecret", () => {
     const { retrieveSecret } = await import("./retrieveSecret");
     accessSecretVersionMock.mockResolvedValue([{ payload: null }]);
 
-    await expect(retrieveSecret("sm://p/n")).rejects.toThrow(
-      "projects/p/secrets/n/versions/latest",
+    await expect(retrieveSecret("sm://test-project/n")).rejects.toThrow(
+      "projects/test-project/secrets/n/versions/latest",
     );
   });
 });
