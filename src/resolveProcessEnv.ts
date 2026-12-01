@@ -1,9 +1,10 @@
+import { rm } from "node:fs/promises";
 import { secretError } from "./errors.js";
 import { accessSecret, decodeUtf8 } from "./lib/accessSecret.js";
 import { clientFor } from "./lib/client.js";
 import { parseSecretManagerUri } from "./lib/parseSecretManagerUri.js";
 import type { SecretOptions, SecretReference } from "./lib/types.js";
-import { writeDestination } from "./lib/writeDestination.js";
+import { isTempDestination, writeDestination } from "./lib/writeDestination.js";
 
 /**
  * Resolve all process.env variables that are secret manager references.
@@ -44,17 +45,26 @@ export async function resolveProcessEnv(options?: SecretOptions): Promise<void> 
   for (const fetch of fetches) fetch.catch(() => {});
   const fetched = await Promise.all(fetches);
 
-  // Only once everything has been fetched: write destination files.
+  // Only once everything has been fetched: write destination files. If a
+  // write fails, remove the temp files created so far so no secret is left
+  // behind. (Files at explicit paths are not rolled back.)
   const values = new Map<string, string>();
-  let i = 0;
-  for (const [uri, { envVar, reference }] of references) {
-    const value = fetched[i++];
-    values.set(
-      uri,
-      typeof value === "string"
-        ? value
-        : await writeDestination(reference.destination!, value).catch(wrap(uri, envVar)),
-    );
+  const tempFiles: string[] = [];
+  try {
+    let i = 0;
+    for (const [uri, { envVar, reference }] of references) {
+      const value = fetched[i++];
+      if (typeof value === "string") {
+        values.set(uri, value);
+        continue;
+      }
+      const path = await writeDestination(reference.destination!, value).catch(wrap(uri, envVar));
+      if (isTempDestination(reference.destination!)) tempFiles.push(path);
+      values.set(uri, path);
+    }
+  } catch (err) {
+    await Promise.all(tempFiles.map((path) => rm(path, { force: true })));
+    throw err;
   }
 
   for (const [envVar, uri] of refs) {

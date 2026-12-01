@@ -38,6 +38,8 @@ sm://<project>/<location>/<name>[?destination=<destination>][#<version>]
 - `destination` (optional, `resolveProcessEnv` only): as in Berglas, `tempfile` (or `tmpfile`) writes the secret
   to a new file in the OS temp directory, and any other value is a file path to write it to (URL-encode it).
   The file is readable only by the current user, and the environment variable is set to its path.
+  If `resolveProcessEnv` fails, temp files it created are removed; files at explicit paths are not rolled back.
+  As in Berglas, an explicit path that is a symlink is followed.
 
 An invalid URI throws an `Error` before any request is made.
 
@@ -121,6 +123,8 @@ TLS_KEY=sm://my-project/tls-key?destination=tempfile  # → path to a file conta
 - **Node.js 22.12 or later** is required.
 - `retrieveSecret` no longer takes a type parameter and always returns a `string`
   (`retrieveSecret<string>()` used to return a `Buffer` at runtime). Use `retrieveSecretBytes` for binary data.
+- `resolveProcessEnv` now rejects if a secret isn't valid UTF-8 (2.x silently mangled it). For binary secrets
+  in environment variables, use `?destination=tempfile` and read the file instead.
 - URIs are validated strictly (see [Secret URIs](#secret-uris)), and query parameters other than `destination`
   are rejected.
 - Failures throw `SecretResolutionError`. The gRPC status code is still available as `err.code`.

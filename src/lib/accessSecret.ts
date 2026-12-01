@@ -23,13 +23,13 @@ export async function accessSecret(
   return typeof data === "string" ? new TextEncoder().encode(data) : data;
 }
 
-const utf8 = new TextDecoder("utf-8", { fatal: true });
+const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 /** Decode a payload as UTF-8, throwing on invalid byte sequences. */
 export function decodeUtf8(bytes: Uint8Array): string {
   try {
     return utf8.decode(bytes);
   } catch {
-    throw new Error("Secret payload is not valid UTF-8; use retrieveSecretBytes instead");
+    throw new Error("Secret payload is not valid UTF-8; use retrieveSecretBytes, or ?destination=tempfile with resolveProcessEnv");
   }
 }

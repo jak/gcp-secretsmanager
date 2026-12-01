@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, statSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -157,5 +157,18 @@ describe("resolveProcessEnv", () => {
     accessSecretVersionMock.mockResolvedValue(payload("v"));
 
     expect(await (await load()).retrieveSecret("sm://p1-proj/a?destination=tempfile")).toBe("v");
+  });
+
+  it("removes temp files it created when a later destination fails", async () => {
+    const berglasFiles = () => new Set(readdirSync(tmpdir()).filter((f) => f.startsWith("berglas-")));
+    const before = berglasFiles();
+    vi.stubEnv("TMP_FIRST", "sm://p1-proj/a?destination=tempfile");
+    vi.stubEnv("PATH_SECOND", `sm://p1-proj/b?destination=${encodeURIComponent("/nonexistent-dir/x")}`);
+    accessSecretVersionMock.mockResolvedValue(payload("secret"));
+
+    await expect((await load()).resolveProcessEnv()).rejects.toMatchObject({ envVar: "PATH_SECOND" });
+
+    expect([...berglasFiles()].filter((f) => !before.has(f))).toEqual([]);
+    expect(process.env.TMP_FIRST).toBe("sm://p1-proj/a?destination=tempfile");
   });
 });

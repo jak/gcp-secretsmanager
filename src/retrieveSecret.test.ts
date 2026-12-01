@@ -95,6 +95,27 @@ describe("retrieveSecret", () => {
   });
 });
 
+describe("retrieveSecret payload fidelity", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.clearAllMocks();
+  });
+
+  it("keeps a leading byte order mark", async () => {
+    const { retrieveSecret } = await load();
+    accessSecretVersionMock.mockResolvedValue(payload("\uFEFFvalue"));
+
+    expect(await retrieveSecret("sm://test-project/a")).toBe("\uFEFFvalue");
+  });
+
+  it("points to destination files when a secret is not UTF-8", async () => {
+    const { retrieveSecret } = await load();
+    accessSecretVersionMock.mockResolvedValue([{ payload: { data: Uint8Array.of(0xff) } }]);
+
+    await expect(retrieveSecret("sm://test-project/a")).rejects.toThrow(/destination=tempfile/);
+  });
+});
+
 describe("retrieveSecretBytes", () => {
   beforeEach(() => {
     vi.resetModules();
