@@ -1,3 +1,6 @@
+import { mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const helper = await vi.hoisted(() => import("./test/mockSecretManager.js"));
 const { accessSecretVersionMock, clientConstructor, payload } = helper;
@@ -104,5 +107,68 @@ describe("resolveProcessEnv", () => {
     pending.forEach((release) => release());
     await done;
     expect([process.env.A, process.env.B]).toEqual(["v", "v"]);
+  });
+
+  it("decodes multi-byte UTF-8 secrets into env vars", async () => {
+    vi.stubEnv("A", "sm://p1-proj/a");
+    accessSecretVersionMock.mockResolvedValue(payload("pässwörd ✓"));
+
+    await (await load()).resolveProcessEnv();
+
+    expect(process.env.A).toBe("pässwörd ✓");
+  });
+
+  it("resolves env vars with a supplied client", async () => {
+    vi.stubEnv("A", "sm://p1-proj/a");
+    const client = { accessSecretVersion: vi.fn().mockResolvedValue(payload("va")) };
+
+    await (await load()).resolveProcessEnv({ client: client as any });
+
+    expect(process.env.A).toBe("va");
+    expect(accessSecretVersionMock).not.toHaveBeenCalled();
+  });
+
+  it.each(["tempfile", "tmpfile"])("writes ?destination=%s secrets to a private temp file", async (dest) => {
+    vi.stubEnv("CERT", `sm://p1-proj/cert?destination=${dest}`);
+    accessSecretVersionMock.mockResolvedValue(payload("-----BEGIN CERT-----"));
+
+    await (await load()).resolveProcessEnv();
+
+    const path = process.env.CERT!;
+    expect(dirname(path)).toBe(tmpdir());
+    expect(basename(path)).toMatch(/^berglas-/);
+    expect(readFileSync(path, "utf8")).toBe("-----BEGIN CERT-----");
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+  });
+
+  it("writes ?destination=<path> secrets to that path", async () => {
+    const path = join(mkdtempSync(join(tmpdir(), "gcp-sm-test-")), "key.bin");
+    vi.stubEnv("KEY", `sm://p1-proj/key?destination=${encodeURIComponent(path)}`);
+    accessSecretVersionMock.mockResolvedValue([{ payload: { data: Uint8Array.of(0xff, 0x00) } }]);
+
+    await (await load()).resolveProcessEnv();
+
+    expect(process.env.KEY).toBe(path);
+    expect([...readFileSync(path)]).toEqual([0xff, 0x00]);
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+  });
+
+  it("ignores destination in retrieveSecret", async () => {
+    accessSecretVersionMock.mockResolvedValue(payload("v"));
+
+    expect(await (await load()).retrieveSecret("sm://p1-proj/a?destination=tempfile")).toBe("v");
+  });
+
+  it("removes temp files it created when a later destination fails", async () => {
+    const berglasFiles = () => new Set(readdirSync(tmpdir()).filter((f) => f.startsWith("berglas-")));
+    const before = berglasFiles();
+    vi.stubEnv("TMP_FIRST", "sm://p1-proj/a?destination=tempfile");
+    vi.stubEnv("PATH_SECOND", `sm://p1-proj/b?destination=${encodeURIComponent("/nonexistent-dir/x")}`);
+    accessSecretVersionMock.mockResolvedValue(payload("secret"));
+
+    await expect((await load()).resolveProcessEnv()).rejects.toMatchObject({ envVar: "PATH_SECOND" });
+
+    expect([...berglasFiles()].filter((f) => !before.has(f))).toEqual([]);
+    expect(process.env.TMP_FIRST).toBe("sm://p1-proj/a?destination=tempfile");
   });
 });

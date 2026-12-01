@@ -6,8 +6,29 @@ describe("parseSecretManagerUri", () => {
     ["sm://my-project/db_pass", { project: "my-project", name: "db_pass", version: "latest" }],
     ["sm://123456789/n#7", { project: "123456789", name: "n", version: "7" }],
     ["sm://my-project/n#prod", { project: "my-project", name: "n", version: "prod" }],
+    [
+      "sm://my-project/europe-west2/n#3",
+      { project: "my-project", location: "europe-west2", name: "n", version: "3" },
+    ],
+    [
+      "sm://my-project/northamerica-northeast1/n",
+      { project: "my-project", location: "northamerica-northeast1", name: "n", version: "latest" },
+    ],
   ])("parses %s", (uri, expected) => {
     expect(parseSecretManagerUri(uri)).toEqual(expected);
+  });
+
+  it.each([
+    ["tempfile", "tempfile"],
+    ["tmpfile", "tmpfile"],
+    ["%2Fetc%2Fapp%2Fkey.pem", "/etc/app/key.pem"],
+  ])("parses destination=%s", (raw, destination) => {
+    expect(parseSecretManagerUri(`sm://my-project/n?destination=${raw}#2`)).toEqual({
+      project: "my-project",
+      name: "n",
+      version: "2",
+      destination,
+    });
   });
 
   it.each([
@@ -16,9 +37,13 @@ describe("parseSecretManagerUri", () => {
     "sm://my-project/",
     "sm://my-project/n#",
     "sm://my-project/a/b",
+    "sm://my-project/Bad/n",
+    "sm://my-project/europe-west2/",
+    "sm://my-project/europe-west2/a/b",
     "sm://ab/n",
     "sm://my-project/bad.name",
-    "sm://my-project/n?destination=tempfile",
+    "sm://my-project/n?other=1",
+    "sm://my-project/n?destination=tempfile&other=1",
     "not a uri",
   ])("rejects %s", (uri) => {
     expect(() => parseSecretManagerUri(uri)).toThrow(/^Invalid secret URI/);

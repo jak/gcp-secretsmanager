@@ -20,7 +20,7 @@ describe("retrieveSecret", () => {
 
     const secret = await retrieveSecret("sm://test-project/test-secret-name");
 
-    expect(String(secret)).toEqual("test-secret");
+    expect(secret).toBe("test-secret");
     expect(accessSecretVersionMock).toHaveBeenCalledWith({
       name: "projects/test-project/secrets/test-secret-name/versions/latest",
     });
@@ -75,5 +75,112 @@ describe("retrieveSecret", () => {
     );
 
     await expect(retrieveSecret("sm://test-project/a")).rejects.toMatchObject({ code: 5 });
+  });
+
+  it("decodes the payload as UTF-8 and returns a string", async () => {
+    const { retrieveSecret } = await load();
+    accessSecretVersionMock.mockResolvedValue(payload("héllo ✓"));
+
+    const secret = await retrieveSecret("sm://test-project/a");
+
+    expect(typeof secret).toBe("string");
+    expect(secret).toBe("héllo ✓");
+  });
+
+  it("rejects payloads that are not valid UTF-8", async () => {
+    const { retrieveSecret, SecretResolutionError } = await load();
+    accessSecretVersionMock.mockResolvedValue([{ payload: { data: Uint8Array.of(0xff) } }]);
+
+    await expect(retrieveSecret("sm://test-project/a")).rejects.toBeInstanceOf(SecretResolutionError);
+  });
+});
+
+describe("retrieveSecret payload fidelity", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.clearAllMocks();
+  });
+
+  it("keeps a leading byte order mark", async () => {
+    const { retrieveSecret } = await load();
+    accessSecretVersionMock.mockResolvedValue(payload("\uFEFFvalue"));
+
+    expect(await retrieveSecret("sm://test-project/a")).toBe("\uFEFFvalue");
+  });
+
+  it("points to destination files when a secret is not UTF-8", async () => {
+    const { retrieveSecret } = await load();
+    accessSecretVersionMock.mockResolvedValue([{ payload: { data: Uint8Array.of(0xff) } }]);
+
+    await expect(retrieveSecret("sm://test-project/a")).rejects.toThrow(/destination=tempfile/);
+  });
+});
+
+describe("retrieveSecretBytes", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.clearAllMocks();
+  });
+
+  it("returns the raw payload bytes", async () => {
+    const { retrieveSecretBytes } = await load();
+    accessSecretVersionMock.mockResolvedValue([{ payload: { data: Uint8Array.of(0xff, 0x00, 0x41) } }]);
+
+    const bytes = await retrieveSecretBytes("sm://test-project/a");
+
+    expect(bytes).toBeInstanceOf(Uint8Array);
+    expect([...bytes]).toEqual([0xff, 0x00, 0x41]);
+  });
+
+  it("decodes a string payload as base64, the protobuf JSON form of bytes", async () => {
+    const { retrieveSecret, retrieveSecretBytes } = await load();
+    accessSecretVersionMock.mockResolvedValue([{ payload: { data: "c2VjcmV0" } }]);
+
+    expect(await retrieveSecret("sm://test-project/a")).toBe("secret");
+    expect([...(await retrieveSecretBytes("sm://test-project/b"))]).toEqual([...Buffer.from("secret")]);
+  });
+});
+
+describe("client options and regional secrets", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.clearAllMocks();
+  });
+
+  it("uses the regional resource name and endpoint for sm://project/location/name", async () => {
+    const { retrieveSecret } = await load();
+    accessSecretVersionMock.mockResolvedValue(payload("x"));
+
+    await retrieveSecret("sm://test-project/europe-west2/n#3");
+
+    expect(accessSecretVersionMock).toHaveBeenCalledWith({
+      name: "projects/test-project/locations/europe-west2/secrets/n/versions/3",
+    });
+    expect(await clientConstructor()).toHaveBeenCalledWith(
+      expect.objectContaining({ apiEndpoint: "secretmanager.europe-west2.rep.googleapis.com" }),
+    );
+  });
+
+  it("uses a supplied client instead of constructing one", async () => {
+    const { retrieveSecret } = await load();
+    const client = { accessSecretVersion: vi.fn().mockResolvedValue(payload("from-client")) };
+
+    const secret = await retrieveSecret("sm://test-project/n", { client: client as any });
+
+    expect(secret).toBe("from-client");
+    expect(await clientConstructor()).not.toHaveBeenCalled();
+  });
+
+  it("passes clientOptions to the client and reuses it for the same options object", async () => {
+    const { retrieveSecret, retrieveSecretBytes } = await load();
+    accessSecretVersionMock.mockResolvedValue(payload("x"));
+    const clientOptions = { projectId: "other-project" };
+
+    await retrieveSecret("sm://test-project/a", { clientOptions });
+    await retrieveSecretBytes("sm://test-project/b", { clientOptions });
+
+    const ctor = await clientConstructor();
+    expect(ctor).toHaveBeenCalledTimes(1);
+    expect(ctor).toHaveBeenCalledWith(expect.objectContaining({ projectId: "other-project" }));
   });
 });
