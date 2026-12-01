@@ -16,12 +16,12 @@
   "license": "ISC",
   "description": "",
   "devDependencies": {
-    "@types/node": "^22.5.1",
-    "typescript": "^5.5.4",
-    "vitest": "^2.0.5"
+    "@types/node": "^22.20.7",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
   },
   "dependencies": {
-    "@google-cloud/secret-manager": "^5.6.0"
+    "@google-cloud/secret-manager": "^8.0.0"
   },
   "exports": {
     ".": {
@@ -31,5 +31,8 @@
   },
   "files": [
     "dist"
-  ]
+  ],
+  "engines": {
+    "node": ">=22"
+  }
 }

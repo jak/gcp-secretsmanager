@@ -8,9 +8,11 @@ export async function mockSecretManagerModule(
 ) {
   return {
     ...(await importOriginal()),
-    SecretManagerServiceClient: vi.fn().mockImplementation(() => ({
-      accessSecretVersion: accessSecretVersionMock,
-    })),
+    SecretManagerServiceClient: vi.fn(
+      class {
+        accessSecretVersion = accessSecretVersionMock;
+      },
+    ),
   };
 }
 
