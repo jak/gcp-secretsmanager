@@ -4,6 +4,12 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # Keep @types/node on the oldest supported LTS line (engines.node), so
+      # APIs missing from it fail to compile. Bump it by hand when that line
+      # is dropped from engines and the CI matrix.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
