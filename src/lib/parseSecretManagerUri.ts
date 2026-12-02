@@ -9,7 +9,8 @@ const SECRET_NAME = /^[A-Za-z0-9_-]{1,255}$/;
 const VERSION = /^[A-Za-z0-9_-]{1,63}$/;
 
 export function parseSecretManagerUri(uri: string): SecretReference {
-  let shown = uri;
+  // Never echo credentials: redact everything between "//" and the last "@".
+  const shown = uri.replace(/\/\/.*@/s, "//***@");
   const fail = (reason: string): never => {
     throw new Error(`Invalid secret URI "${shown}": ${reason}`);
   };
@@ -22,18 +23,21 @@ export function parseSecretManagerUri(uri: string): SecretReference {
   }
 
   if (u.protocol !== "sm:") fail(`expected scheme sm://, got ${u.protocol}//`);
-  if (u.username || u.password) {
-    // Don't echo credentials back in the error.
-    shown = uri.replace(/^(sm:\/\/)[^/]*@/i, "$1***@");
-    fail("user info is not supported");
-  }
-  // URL drops a bare "?", so look for it in the raw string (before any fragment).
-  if (!u.search && uri.split("#")[0].includes("?")) fail("empty query string");
+  if (u.username || u.password) fail("user info is not supported");
+
+  // URL normalises away an empty port ("host:") and a bare "?", so check
+  // the raw string for those.
+  const [beforeFragment = ""] = uri.trim().split("#");
+  const authority = beforeFragment.slice("sm://".length).split(/[/?]/)[0] ?? "";
+  if (authority.includes(":")) fail("port is not supported");
+
   const params = [...u.searchParams.keys()];
+  if (beforeFragment.includes("?") && params.length === 0) fail("empty query string");
   if (params.some((key) => key !== "destination") || params.length > 1) {
     fail("only a single ?destination= query parameter is supported");
   }
-  const destination = u.searchParams.get("destination") || undefined;
+  const destination = u.searchParams.get("destination") ?? undefined;
+  if (destination === "") fail("empty destination");
 
   const project = u.host;
   // sm://project/name (global) or sm://project/location/name (regional, a

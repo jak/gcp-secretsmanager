@@ -57,13 +57,35 @@ describe("parseSecretManagerUri", () => {
     },
   );
 
-  it("does not echo a password from userinfo in the error", () => {
-    expect(() => parseSecretManagerUri("sm://user:hunter2@my-project/n")).toThrow(
+  it.each([
+    "sm://user:hunter2@my-project/n",
+    " sm://user:hunter2@my-project/n",
+    "\tsm://user:hunter2@my-project/n",
+    "https://user:hunter2@my-project/n",
+    "sm://user:hunter2@my-project:abc/n",
+    "sm://user:hunter2@my project/n",
+    "sm://user:hunter2@/n",
+  ])("does not echo a password from userinfo in the error for %j", (uri) => {
+    expect(() => parseSecretManagerUri(uri)).toThrow(/^Invalid secret URI/);
+    expect(() => parseSecretManagerUri(uri)).toThrow(
       expect.objectContaining({ message: expect.not.stringContaining("hunter2") }),
     );
   });
 
-  it.each(["sm://my-project/n?", "sm://my-project/n?#3"])("rejects an empty query in %s", (uri) => {
-    expect(() => parseSecretManagerUri(uri)).toThrow(/empty query string/);
+  it.each(["sm://my-project/n?", "sm://my-project/n?#3", "sm://my-project/n?&"])(
+    "rejects an empty query in %s",
+    (uri) => {
+      expect(() => parseSecretManagerUri(uri)).toThrow(/empty query string/);
+    },
+  );
+
+  it.each(["sm://my-project:/n", "sm://my-project:443/n"])("rejects a port in %s", (uri) => {
+    expect(() => parseSecretManagerUri(uri)).toThrow(/port is not supported/);
+  });
+
+  it("rejects an empty destination", () => {
+    expect(() => parseSecretManagerUri("sm://my-project/n?destination=")).toThrow(
+      /empty destination/,
+    );
   });
 });
