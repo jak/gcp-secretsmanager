@@ -9,8 +9,10 @@ const SECRET_NAME = /^[A-Za-z0-9_-]{1,255}$/;
 const VERSION = /^[A-Za-z0-9_-]{1,63}$/;
 
 export function parseSecretManagerUri(uri: string): SecretReference {
-  // Never echo credentials: redact everything between "//" and the last "@".
-  const shown = uri.replace(/\/\/.*@/s, "//***@");
+  // Never echo credentials: redact everything between the scheme and the last
+  // "@". This doesn't depend on "//", which URL also accepts with tabs or
+  // newlines inside it, or as backslashes.
+  const shown = uri.replace(/^([^:@]*:)?.*@/s, "$1***@");
   const fail = (reason: string): never => {
     throw new Error(`Invalid secret URI "${shown}": ${reason}`);
   };

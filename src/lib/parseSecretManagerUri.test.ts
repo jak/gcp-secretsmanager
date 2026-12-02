@@ -65,6 +65,9 @@ describe("parseSecretManagerUri", () => {
     "sm://user:hunter2@my-project:abc/n",
     "sm://user:hunter2@my project/n",
     "sm://user:hunter2@/n",
+    "sm:/\n/user:hunter2@my-project/n",
+    "sm:/\t/user:hunter2@my-project/n",
+    "https:\\\\user:hunter2@my-project/n",
   ])("does not echo a password from userinfo in the error for %j", (uri) => {
     expect(() => parseSecretManagerUri(uri)).toThrow(/^Invalid secret URI/);
     expect(() => parseSecretManagerUri(uri)).toThrow(
