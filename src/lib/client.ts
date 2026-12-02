@@ -17,6 +17,7 @@ export function getClient(location?: string, clientOptions: ClientOptions = DEFA
   let client = byLocation.get(location ?? "");
   if (!client) {
     client = new SecretManagerServiceClient({
+      // Caller-supplied options (e.g. a custom apiEndpoint) take precedence.
       ...(location && { apiEndpoint: regionalEndpoint(location) }),
       ...clientOptions,
     });
