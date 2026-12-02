@@ -41,7 +41,8 @@ sm://<project>/<location>/<name>[?destination=<destination>][#<version>]
   If `resolveProcessEnv` fails, temp files it created are removed; files at explicit paths are not rolled back.
   As in Berglas, an explicit path that is a symlink is followed.
 
-An invalid URI throws an `Error` before any request is made.
+An invalid URI throws an `Error` before any request is made. User info (`sm://user@project/...`), ports,
+an empty query string and an empty `?destination=` are rejected; credentials are never echoed in the error.
 
 ## API
 

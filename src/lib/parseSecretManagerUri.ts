@@ -9,8 +9,12 @@ const SECRET_NAME = /^[A-Za-z0-9_-]{1,255}$/;
 const VERSION = /^[A-Za-z0-9_-]{1,63}$/;
 
 export function parseSecretManagerUri(uri: string): SecretReference {
+  // Never echo credentials: redact everything between the scheme and the last
+  // "@". This doesn't depend on "//", which URL also accepts with tabs or
+  // newlines inside it, or as backslashes.
+  const shown = uri.replace(/^([^:@]*:)?.*@/s, "$1***@");
   const fail = (reason: string): never => {
-    throw new Error(`Invalid secret URI "${uri}": ${reason}`);
+    throw new Error(`Invalid secret URI "${shown}": ${reason}`);
   };
 
   let u: URL;
@@ -21,11 +25,21 @@ export function parseSecretManagerUri(uri: string): SecretReference {
   }
 
   if (u.protocol !== "sm:") fail(`expected scheme sm://, got ${u.protocol}//`);
+  if (u.username || u.password) fail("user info is not supported");
+
+  // URL normalises away an empty port ("host:") and a bare "?", so check
+  // the raw string for those.
+  const [beforeFragment = ""] = uri.trim().split("#");
+  const authority = beforeFragment.slice("sm://".length).split(/[/?]/)[0] ?? "";
+  if (authority.includes(":")) fail("port is not supported");
+
   const params = [...u.searchParams.keys()];
+  if (beforeFragment.includes("?") && params.length === 0) fail("empty query string");
   if (params.some((key) => key !== "destination") || params.length > 1) {
     fail("only a single ?destination= query parameter is supported");
   }
-  const destination = u.searchParams.get("destination") || undefined;
+  const destination = u.searchParams.get("destination") ?? undefined;
+  if (destination === "") fail("empty destination");
 
   const project = u.host;
   // sm://project/name (global) or sm://project/location/name (regional, a

@@ -44,8 +44,51 @@ describe("parseSecretManagerUri", () => {
     "sm://my-project/bad.name",
     "sm://my-project/n?other=1",
     "sm://my-project/n?destination=tempfile&other=1",
+    "sm://my-project:443/n",
     "not a uri",
   ])("rejects %s", (uri) => {
     expect(() => parseSecretManagerUri(uri)).toThrow(/^Invalid secret URI/);
+  });
+
+  it.each(["sm://user@my-project/n", "sm://user:secret@my-project/n", "sm://:secret@my-project/n"])(
+    "rejects userinfo in %s",
+    (uri) => {
+      expect(() => parseSecretManagerUri(uri)).toThrow(/user info is not supported/);
+    },
+  );
+
+  it.each([
+    "sm://user:hunter2@my-project/n",
+    " sm://user:hunter2@my-project/n",
+    "\tsm://user:hunter2@my-project/n",
+    "https://user:hunter2@my-project/n",
+    "sm://user:hunter2@my-project:abc/n",
+    "sm://user:hunter2@my project/n",
+    "sm://user:hunter2@/n",
+    "sm:/\n/user:hunter2@my-project/n",
+    "sm:/\t/user:hunter2@my-project/n",
+    "https:\\\\user:hunter2@my-project/n",
+  ])("does not echo a password from userinfo in the error for %j", (uri) => {
+    expect(() => parseSecretManagerUri(uri)).toThrow(/^Invalid secret URI/);
+    expect(() => parseSecretManagerUri(uri)).toThrow(
+      expect.objectContaining({ message: expect.not.stringContaining("hunter2") }),
+    );
+  });
+
+  it.each(["sm://my-project/n?", "sm://my-project/n?#3", "sm://my-project/n?&"])(
+    "rejects an empty query in %s",
+    (uri) => {
+      expect(() => parseSecretManagerUri(uri)).toThrow(/empty query string/);
+    },
+  );
+
+  it.each(["sm://my-project:/n", "sm://my-project:443/n"])("rejects a port in %s", (uri) => {
+    expect(() => parseSecretManagerUri(uri)).toThrow(/port is not supported/);
+  });
+
+  it("rejects an empty destination", () => {
+    expect(() => parseSecretManagerUri("sm://my-project/n?destination=")).toThrow(
+      /empty destination/,
+    );
   });
 });
