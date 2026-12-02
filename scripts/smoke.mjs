@@ -7,8 +7,16 @@ import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
 const work = mkdtempSync(join(tmpdir(), "gcp-sm-smoke-"));
+// Under `npm publish` (prepublishOnly), npm passes its command-line flags to
+// children as npm_config_*: dry_run stops `npm pack` writing the tarball, and
+// tag/provenance/access don't belong to the smoke install. Drop just those;
+// registry, proxy, auth and ignore-scripts settings must still apply.
+const PUBLISH_FLAGS = /^npm_config_(dry_run|tag|provenance|access)$/i;
+const env = Object.fromEntries(
+  Object.entries(process.env).filter(([key]) => !PUBLISH_FLAGS.test(key)),
+);
 const run = (cmd, args, cwd) =>
-  execFileSync(cmd, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
+  execFileSync(cmd, args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
 
 try {
   const [{ filename }] = JSON.parse(
@@ -27,7 +35,8 @@ try {
   run("node", ["-e", 'require("@jakspalding/gcp-secretsmanager")'], work);
   console.log("smoke: OK");
 } catch (err) {
-  console.error("smoke: FAILED");
+  // Child processes' stderr is already shown; this adds the script's own cause.
+  console.error("smoke: FAILED:", err instanceof Error ? err.message : err);
   process.exitCode = 1;
 } finally {
   rmSync(work, { recursive: true, force: true });

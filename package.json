@@ -9,7 +9,7 @@
     "test": "vitest",
     "test:ci": "vitest run",
     "smoke": "node scripts/smoke.mjs",
-    "prepublishOnly": "npm run build && npm run test:ci"
+    "prepublishOnly": "npm run build && npm run test:ci && npm run smoke"
   },
   "keywords": [
     "gcp",
