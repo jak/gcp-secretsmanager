@@ -26,10 +26,8 @@ jobs:
         run: test "v$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
       - name: npm >= 11.5.1 is required for trusted publishing
         run: npm install -g npm@^11.5.1
+      # npm publish runs prepublishOnly: build, test:ci and smoke.
       - run: npm ci
-      - run: npm run build
-      - run: npm run test:ci
-      - run: npm run smoke
       - name: Publish (prereleases go to the "next" dist-tag)
         run: |
           case "$GITHUB_REF_NAME" in

@@ -7,12 +7,13 @@ import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
 const work = mkdtempSync(join(tmpdir(), "gcp-sm-smoke-"));
-// Run children without npm's lifecycle config: under `npm publish --dry-run`
-// (prepublishOnly) npm_config_dry_run would stop `npm pack` writing the
-// tarball, and --tag/--provenance would leak into the install. Children still
-// read .npmrc themselves.
+// Under `npm publish` (prepublishOnly), npm passes its command-line flags to
+// children as npm_config_*: dry_run stops `npm pack` writing the tarball, and
+// tag/provenance/access don't belong to the smoke install. Drop just those;
+// registry, proxy, auth and ignore-scripts settings must still apply.
+const PUBLISH_FLAGS = /^npm_config_(dry_run|tag|provenance|access)$/i;
 const env = Object.fromEntries(
-  Object.entries(process.env).filter(([key]) => !/^npm_config_/i.test(key)),
+  Object.entries(process.env).filter(([key]) => !PUBLISH_FLAGS.test(key)),
 );
 const run = (cmd, args, cwd) =>
   execFileSync(cmd, args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
