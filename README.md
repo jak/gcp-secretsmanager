@@ -52,7 +52,8 @@ All functions accept an optional `options` object:
   Clients are reused for the same options object, so pass a stable object rather than a new one per call.
   An `apiEndpoint` (or `servicePath`) here takes precedence over the regional endpoint: regional URIs are then
   sent to your endpoint, so it must serve that region. Regional endpoints assume the default `googleapis.com`
-  universe; with a custom `universeDomain`, set `apiEndpoint` or pass a `client` for regional secrets.
+  universe; with a non-default universe (`universeDomain` or `GOOGLE_CLOUD_UNIVERSE_DOMAIN`), set `apiEndpoint`
+  or pass a `client` for regional secrets.
 
 Without options, one shared client is created per location and reused.
 
