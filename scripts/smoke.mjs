@@ -7,8 +7,15 @@ import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
 const work = mkdtempSync(join(tmpdir(), "gcp-sm-smoke-"));
+// Run children without npm's lifecycle config: under `npm publish --dry-run`
+// (prepublishOnly) npm_config_dry_run would stop `npm pack` writing the
+// tarball, and --tag/--provenance would leak into the install. Children still
+// read .npmrc themselves.
+const env = Object.fromEntries(
+  Object.entries(process.env).filter(([key]) => !/^npm_config_/i.test(key)),
+);
 const run = (cmd, args, cwd) =>
-  execFileSync(cmd, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
+  execFileSync(cmd, args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
 
 try {
   const [{ filename }] = JSON.parse(
@@ -27,7 +34,8 @@ try {
   run("node", ["-e", 'require("@jakspalding/gcp-secretsmanager")'], work);
   console.log("smoke: OK");
 } catch (err) {
-  console.error("smoke: FAILED");
+  // Child processes' stderr is already shown; this adds the script's own cause.
+  console.error("smoke: FAILED:", err instanceof Error ? err.message : err);
   process.exitCode = 1;
 } finally {
   rmSync(work, { recursive: true, force: true });
