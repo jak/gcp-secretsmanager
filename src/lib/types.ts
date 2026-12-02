@@ -22,6 +22,8 @@ export interface SecretOptions {
   /**
    * Options for the clients this library creates (credentials, projectId, ...).
    * Clients are reused for the same options object, so pass a stable object.
+   * An `apiEndpoint` or `servicePath` here overrides the regional endpoint
+   * for regional URIs, so it must serve that region.
    */
   clientOptions?: ClientOptions;
 }

@@ -161,6 +161,45 @@ describe("client options and regional secrets", () => {
     );
   });
 
+  it("lets clientOptions.apiEndpoint override the regional endpoint", async () => {
+    const { retrieveSecret } = await load();
+    accessSecretVersionMock.mockResolvedValue(payload("x"));
+    const clientOptions = { apiEndpoint: "secretmanager.example.internal" };
+
+    await retrieveSecret("sm://test-project/europe-west2/n", { clientOptions });
+
+    expect(accessSecretVersionMock).toHaveBeenCalledWith({
+      name: "projects/test-project/locations/europe-west2/secrets/n/versions/latest",
+    });
+    expect(await clientConstructor()).toHaveBeenCalledWith(
+      expect.objectContaining({ apiEndpoint: "secretmanager.example.internal" }),
+    );
+  });
+
+  it("lets clientOptions.servicePath override the regional endpoint", async () => {
+    const { retrieveSecret } = await load();
+    accessSecretVersionMock.mockResolvedValue(payload("x"));
+    const clientOptions = { servicePath: "secretmanager.example.internal" };
+
+    await retrieveSecret("sm://test-project/europe-west2/n", { clientOptions });
+
+    expect(await clientConstructor()).toHaveBeenCalledWith(
+      expect.objectContaining({ servicePath: "secretmanager.example.internal" }),
+    );
+  });
+
+  it("keeps the regional endpoint when clientOptions.apiEndpoint is undefined", async () => {
+    const { retrieveSecret } = await load();
+    accessSecretVersionMock.mockResolvedValue(payload("x"));
+    const clientOptions = { apiEndpoint: undefined };
+
+    await retrieveSecret("sm://test-project/europe-west2/n", { clientOptions });
+
+    expect(await clientConstructor()).toHaveBeenCalledWith(
+      expect.objectContaining({ apiEndpoint: "secretmanager.europe-west2.rep.googleapis.com" }),
+    );
+  });
+
   it("uses a supplied client instead of constructing one", async () => {
     const { retrieveSecret } = await load();
     const client = { accessSecretVersion: vi.fn().mockResolvedValue(payload("from-client")) };
