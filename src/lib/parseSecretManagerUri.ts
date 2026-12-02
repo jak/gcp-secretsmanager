@@ -9,8 +9,9 @@ const SECRET_NAME = /^[A-Za-z0-9_-]{1,255}$/;
 const VERSION = /^[A-Za-z0-9_-]{1,63}$/;
 
 export function parseSecretManagerUri(uri: string): SecretReference {
+  let shown = uri;
   const fail = (reason: string): never => {
-    throw new Error(`Invalid secret URI "${uri}": ${reason}`);
+    throw new Error(`Invalid secret URI "${shown}": ${reason}`);
   };
 
   let u: URL;
@@ -21,6 +22,13 @@ export function parseSecretManagerUri(uri: string): SecretReference {
   }
 
   if (u.protocol !== "sm:") fail(`expected scheme sm://, got ${u.protocol}//`);
+  if (u.username || u.password) {
+    // Don't echo credentials back in the error.
+    shown = uri.replace(/^(sm:\/\/)[^/]*@/i, "$1***@");
+    fail("user info is not supported");
+  }
+  // URL drops a bare "?", so look for it in the raw string (before any fragment).
+  if (!u.search && uri.split("#")[0].includes("?")) fail("empty query string");
   const params = [...u.searchParams.keys()];
   if (params.some((key) => key !== "destination") || params.length > 1) {
     fail("only a single ?destination= query parameter is supported");
