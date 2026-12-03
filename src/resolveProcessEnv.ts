@@ -19,6 +19,14 @@ import { isTempDestination, writeDestination } from "./lib/writeDestination.js";
  * var to that file's path, as Berglas does.
  */
 export async function resolveProcessEnv(options?: SecretOptions): Promise<void> {
+  await resolveEnv(options);
+}
+
+/**
+ * resolveProcessEnv, returning the paths of the temp files it created so a
+ * caller (the exec CLI) can remove them later.
+ */
+export async function resolveEnv(options?: SecretOptions): Promise<string[]> {
   const refs = Object.entries(process.env).filter(
     (entry): entry is [string, string] => entry[1]?.startsWith("sm://") ?? false,
   );
@@ -70,4 +78,5 @@ export async function resolveProcessEnv(options?: SecretOptions): Promise<void> 
   for (const [envVar, uri] of refs) {
     process.env[envVar] = values.get(uri)!;
   }
+  return tempFiles;
 }
