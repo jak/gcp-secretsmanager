@@ -4,6 +4,9 @@
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "bin": {
+    "gcp-sm": "dist/cli.js"
+  },
   "scripts": {
     "build": "tsc",
     "test": "vitest",
