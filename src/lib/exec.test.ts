@@ -1,8 +1,26 @@
 import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ChildProcess } from "node:child_process";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { runExec } from "./exec.js";
+import { forwardedSignals, runExec } from "./exec.js";
+
+// Calls through to the real rm, recording whether exec's SIGTERM listener was
+// still installed at the time; rmFailure makes the next call reject.
+const fsState = vi.hoisted(() => ({ listenersDuringRm: [] as number[], rmFailure: undefined as Error | undefined }));
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs/promises")>();
+  return {
+    ...actual,
+    rm: vi.fn(async (...args: Parameters<typeof actual.rm>) => {
+      fsState.listenersDuringRm.push(process.listenerCount("SIGTERM"));
+      const failure = fsState.rmFailure;
+      fsState.rmFailure = undefined;
+      if (failure) throw failure;
+      return actual.rm(...args);
+    }),
+  };
+});
 
 const node = process.execPath;
 const scratch = () => mkdtempSync(join(tmpdir(), "gcp-sm-exec-test-"));
@@ -16,6 +34,45 @@ describe("runExec", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
+    fsState.listenersDuringRm.length = 0;
+  });
+
+  it("forwards no signals on Windows, where the console already delivers them", () => {
+    expect(forwardedSignals("win32")).toEqual([]);
+    expect(forwardedSignals("linux")).toContain("SIGTERM");
+  });
+
+  it.skipIf(process.platform === "win32")("keeps forwarding signals until temp files are removed", async () => {
+    const before = process.listenerCount("SIGTERM");
+    const temp = join(scratch(), "secret");
+    writeFileSync(temp, "s3cret");
+    await runExec(node, ["-e", ""], [temp]);
+    expect(fsState.listenersDuringRm).toEqual([before + 1]);
+    expect(process.listenerCount("SIGTERM")).toBe(before);
+  });
+
+  it("still reports the child's exit when a temp file can't be removed", async () => {
+    vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    fsState.rmFailure = Object.assign(new Error("EPERM: operation not permitted"), { code: "EPERM" });
+    expect(await runExec(node, ["-e", "process.exit(4)"], ["/nonexistent/secret"])).toEqual({ code: 4 });
+    expect(process.stderr.write).toHaveBeenCalledWith(expect.stringContaining("EPERM"));
+  });
+
+  it.skipIf(process.platform === "win32")("keeps waiting for the child when forwarding a signal fails", async () => {
+    vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    vi.spyOn(ChildProcess.prototype, "kill").mockImplementation(function (this: ChildProcess) {
+      this.emit("error", Object.assign(new Error("kill EPERM"), { code: "EPERM" }));
+      return false;
+    });
+    const ready = join(scratch(), "ready");
+    const script = `
+      require("node:fs").writeFileSync(${JSON.stringify(ready)}, "");
+      setTimeout(() => process.exit(5), 300);
+    `;
+    const result = runExec(node, ["-e", script], []);
+    await waitFor(ready);
+    process.emit("SIGTERM");
+    expect(await result).toEqual({ code: 5 });
   });
 
   it("returns the child's exit code", async () => {

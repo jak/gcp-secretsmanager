@@ -14,6 +14,14 @@ export function parseArgs(argv: string[]): { command: string; args: string[] } |
   return { command, args };
 }
 
+/**
+ * Whether re-raising a signal on ourselves should kill us. Not SIGUSR1: Node
+ * handles that itself by starting the inspector.
+ */
+export function canReraise(signal: NodeJS.Signals): boolean {
+  return signal !== "SIGUSR1";
+}
+
 // process.exit, not exitCode: the Secret Manager client keeps handles open.
 async function main(): Promise<never> {
   const parsed = parseArgs(process.argv.slice(2));
@@ -36,7 +44,7 @@ async function main(): Promise<never> {
   // Die the way the child did. Our forwarding listeners are gone, so the
   // default action applies, except where it doesn't kill (PID 1 in a
   // container, or signals Node handles itself): then exit as a shell would.
-  process.kill(process.pid, result.signal);
+  if (canReraise(result.signal)) process.kill(process.pid, result.signal);
   return new Promise(() => {
     setTimeout(() => process.exit(128 + constants.signals[result.signal]), 100);
   });

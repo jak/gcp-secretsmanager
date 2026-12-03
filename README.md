@@ -97,7 +97,7 @@ the library first. Credentials come from [Application Default Credentials](https
 
 - If any secret can't be resolved, the error is printed and `gcp-sm` exits with `1` without running the command.
 - `SIGINT`, `SIGTERM`, `SIGHUP`, `SIGQUIT`, `SIGUSR1` and `SIGUSR2` are forwarded to the command, so
-  `docker stop` reaches your app.
+  `docker stop` reaches your app. (On Windows nothing is forwarded; the console delivers Ctrl+C to the command directly.)
 - When the command exits, temp files from `?destination=tempfile` are removed (files at explicit paths are kept).
 - `gcp-sm` exits with the command's exit code, or is killed by the same signal (exiting `128 + n` where that
   isn't possible, e.g. as PID 1 in a container). It exits `127` if the command isn't found, `126` if it isn't
@@ -109,6 +109,9 @@ In a Dockerfile, run the bin directly rather than through `npx`, which adds anot
 ENTRYPOINT ["./node_modules/.bin/gcp-sm", "exec", "--"]
 CMD ["node", "server.js"]
 ```
+
+`gcp-sm` doesn't reap orphaned processes the way an init does. If your app leaves background processes behind,
+also run the container with `docker run --init` (or put `tini` in front).
 
 Locally, from an npm script (which puts the installed bin on `PATH`):
 
