@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ChildProcess } from "node:child_process";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanupOnSignal, forwardedSignals, runExec } from "./exec.js";
+import { cleanupOnSignal, forwardedSignals, handledSignals, runExec } from "./exec.js";
 
 // Calls through to the real rm, recording whether exec's SIGTERM listener was
 // still installed at the time; rmFailure makes the next call reject.
@@ -41,6 +41,11 @@ describe("runExec", () => {
     vi.restoreAllMocks();
     fsState.listenersDuringRm.length = 0;
     for (const dir of scratchDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("still handles Ctrl+C and console close on Windows, so cleanup can run", () => {
+    expect(handledSignals("win32")).toEqual(["SIGINT", "SIGBREAK", "SIGHUP"]);
+    expect(handledSignals("linux")).toEqual(forwardedSignals("linux"));
   });
 
   it("forwards no signals on Windows, where the console already delivers them", () => {

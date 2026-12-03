@@ -17,7 +17,7 @@ export function forwardedSignals(platform: NodeJS.Platform = process.platform): 
 }
 
 /**
- * Run `work`, and if a forwarded signal arrives meanwhile, synchronously remove
+ * Run `work`, and if a handled signal arrives meanwhile, synchronously remove
  * the temp files recorded in `tempFiles` so far and exit as a shell would
  * (128 + signal number). Used while secrets are being resolved, before there's
  * a child to forward signals to.
@@ -27,7 +27,7 @@ export async function cleanupOnSignal<T>(
   work: () => Promise<T>,
   exit: (code: number) => never = process.exit,
 ): Promise<T> {
-  const listeners = forwardedSignals().map((signal) => {
+  const listeners = handledSignals().map((signal) => {
     const interrupted = () => {
       for (const path of tempFiles) rmSync(path, { force: true });
       exit(128 + constants.signals[signal]);
@@ -40,6 +40,15 @@ export async function cleanupOnSignal<T>(
   } finally {
     for (const off of listeners) off();
   }
+}
+
+/**
+ * Signals to listen for. On Windows these aren't forwarded, but listening
+ * keeps gcp-sm alive (Ctrl+C would otherwise end it at once) so the temp
+ * files can be removed once the child, which got the same console event, exits.
+ */
+export function handledSignals(platform: NodeJS.Platform = process.platform): NodeJS.Signals[] {
+  return platform === "win32" ? ["SIGINT", "SIGBREAK", "SIGHUP"] : forwardedSignals(platform);
 }
 
 // Shell conventions for a command that can't be run.
@@ -55,8 +64,11 @@ const report = (command: string, err: unknown) =>
  */
 export async function runExec(command: string, args: string[], tempFiles: string[]): Promise<ExecResult> {
   let child: ChildProcess | undefined;
-  const listeners = forwardedSignals().map((signal) => {
-    const forward = () => child?.kill(signal);
+  const forwarded = forwardedSignals();
+  const listeners = handledSignals().map((signal) => {
+    const forward = () => {
+      if (forwarded.includes(signal)) child?.kill(signal);
+    };
     process.on(signal, forward);
     return () => process.off(signal, forward);
   });

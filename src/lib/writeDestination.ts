@@ -15,11 +15,21 @@ export function isTempDestination(destination: string): boolean {
  * As in Berglas, the file is opened with mode 0600 and chmod'ed to 0600
  * before any secret bytes are written, so a pre-existing file is never left
  * readable by others with the secret in it.
+ *
+ * `onTempFileCreated` is called with a temp file's path just before it's created.
  */
-export async function writeDestination(destination: string, data: Uint8Array): Promise<string> {
+export async function writeDestination(
+  destination: string,
+  data: Uint8Array,
+  onTempFileCreated?: (path: string) => void,
+): Promise<string> {
   const temp = isTempDestination(destination);
   const path = temp ? join(tmpdir(), `berglas-${randomBytes(8).toString("hex")}`) : destination;
 
+  // Report a temp file before it's created, so a caller interrupted at any
+  // point afterwards knows to remove it. (The name is random, so it can't
+  // belong to anyone else.)
+  if (temp) onTempFileCreated?.(path);
   const file = await open(path, temp ? "wx" : "w", 0o600);
   try {
     try {

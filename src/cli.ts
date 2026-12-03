@@ -52,11 +52,15 @@ async function main(): Promise<never> {
 
 // Run only as the entry point. npm's bin is a symlink, so compare real paths;
 // argv[1] may not name a file as-is (e.g. `node dist/cli` without ".js").
-const isEntryPoint = (entry: string | undefined) => {
-  try {
-    return entry !== undefined && import.meta.url === pathToFileURL(realpathSync(entry)).href;
-  } catch {
-    return entry !== undefined && import.meta.url === pathToFileURL(realpathSync(`${entry}.js`)).href;
+export function isEntryPoint(entry: string | undefined): boolean {
+  if (entry === undefined) return false;
+  for (const candidate of [entry, `${entry}.js`]) {
+    try {
+      return import.meta.url === pathToFileURL(realpathSync(candidate)).href;
+    } catch {
+      // Not a file; try the next candidate.
+    }
   }
-};
+  return false;
+}
 if (isEntryPoint(process.argv[1])) await main();

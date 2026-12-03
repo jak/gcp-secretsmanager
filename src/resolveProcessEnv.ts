@@ -4,7 +4,7 @@ import { accessSecret, decodeUtf8 } from "./lib/accessSecret.js";
 import { clientFor } from "./lib/client.js";
 import { parseSecretManagerUri } from "./lib/parseSecretManagerUri.js";
 import type { SecretOptions, SecretReference } from "./lib/types.js";
-import { isTempDestination, writeDestination } from "./lib/writeDestination.js";
+import { writeDestination } from "./lib/writeDestination.js";
 
 /**
  * Resolve all process.env variables that are secret manager references.
@@ -67,8 +67,9 @@ export async function resolveEnv(options?: SecretOptions, tempFiles: string[] = 
         values.set(uri, value);
         continue;
       }
-      const path = await writeDestination(reference.destination!, value).catch(wrap(uri, envVar));
-      if (isTempDestination(reference.destination!)) tempFiles.push(path);
+      const path = await writeDestination(reference.destination!, value, (temp) => tempFiles.push(temp)).catch(
+        wrap(uri, envVar),
+      );
       values.set(uri, path);
     }
   } catch (err) {

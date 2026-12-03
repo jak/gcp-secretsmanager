@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canReraise, parseArgs } from "./cli.js";
+import { canReraise, isEntryPoint, parseArgs } from "./cli.js";
 
 describe("parseArgs", () => {
   it("returns the command and its args after exec --", () => {
@@ -21,5 +21,11 @@ describe("canReraise", () => {
 
   it("doesn't re-raise SIGUSR1, which would start Node's inspector", () => {
     expect(canReraise("SIGUSR1")).toBe(false);
+  });
+});
+
+describe("isEntryPoint", () => {
+  it.each([undefined, "-", "/no/such/file"])("is false, without throwing, for %j", (entry) => {
+    expect(isEntryPoint(entry)).toBe(false);
   });
 });
