@@ -1,5 +1,7 @@
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
+import { rmSync } from "node:fs";
 import { rm } from "node:fs/promises";
+import { constants } from "node:os";
 
 export type ExecResult =
   | { code: number; signal?: undefined }
@@ -14,6 +16,32 @@ export function forwardedSignals(platform: NodeJS.Platform = process.platform): 
   return platform === "win32" ? [] : ["SIGINT", "SIGTERM", "SIGHUP", "SIGQUIT", "SIGUSR1", "SIGUSR2"];
 }
 
+/**
+ * Run `work`, and if a forwarded signal arrives meanwhile, synchronously remove
+ * the temp files recorded in `tempFiles` so far and exit as a shell would
+ * (128 + signal number). Used while secrets are being resolved, before there's
+ * a child to forward signals to.
+ */
+export async function cleanupOnSignal<T>(
+  tempFiles: string[],
+  work: () => Promise<T>,
+  exit: (code: number) => never = process.exit,
+): Promise<T> {
+  const listeners = forwardedSignals().map((signal) => {
+    const interrupted = () => {
+      for (const path of tempFiles) rmSync(path, { force: true });
+      exit(128 + constants.signals[signal]);
+    };
+    process.on(signal, interrupted);
+    return () => process.off(signal, interrupted);
+  });
+  try {
+    return await work();
+  } finally {
+    for (const off of listeners) off();
+  }
+}
+
 // Shell conventions for a command that can't be run.
 const SPAWN_ERROR_CODES: Record<string, number> = { ENOENT: 127, EACCES: 126 };
 
@@ -26,20 +54,30 @@ const report = (command: string, err: unknown) =>
  * report how it ended.
  */
 export async function runExec(command: string, args: string[], tempFiles: string[]): Promise<ExecResult> {
-  const signals = forwardedSignals();
-  const child = spawn(command, args, { stdio: "inherit" });
-  const forward = (signal: NodeJS.Signals) => child.kill(signal);
-  for (const signal of signals) process.on(signal, forward);
+  let child: ChildProcess | undefined;
+  const listeners = forwardedSignals().map((signal) => {
+    const forward = () => child?.kill(signal);
+    process.on(signal, forward);
+    return () => process.off(signal, forward);
+  });
 
   try {
+    // spawn() itself throws for invalid arguments (e.g. a null byte).
+    try {
+      child = spawn(command, args, { stdio: "inherit" });
+    } catch (err) {
+      report(command, err);
+      return { code: 1 };
+    }
+    const started = child;
     return await new Promise<ExecResult>((resolve) => {
-      child.on("error", (err: NodeJS.ErrnoException) => {
+      started.on("error", (err: NodeJS.ErrnoException) => {
         report(command, err);
         // "error" also fires when kill() fails; only a spawn failure (no pid)
         // ends the run. Otherwise keep waiting for the child to exit.
-        if (child.pid === undefined) resolve({ code: SPAWN_ERROR_CODES[err.code ?? ""] ?? 1 });
+        if (started.pid === undefined) resolve({ code: SPAWN_ERROR_CODES[err.code ?? ""] ?? 1 });
       });
-      child.on("close", (code, signal) => resolve(signal ? { signal } : { code: code ?? 1 }));
+      started.on("close", (code, signal) => resolve(signal ? { signal } : { code: code ?? 1 }));
     });
   } finally {
     // Keep the listeners until cleanup is done, so a late signal can't kill
@@ -47,6 +85,6 @@ export async function runExec(command: string, args: string[], tempFiles: string
     // doesn't hide how the child ended.
     const removals = await Promise.allSettled(tempFiles.map((path) => rm(path, { force: true })));
     for (const removal of removals) if (removal.status === "rejected") report(command, removal.reason);
-    for (const signal of signals) process.off(signal, forward);
+    for (const off of listeners) off();
   }
 }

@@ -24,9 +24,11 @@ export async function resolveProcessEnv(options?: SecretOptions): Promise<void> 
 
 /**
  * resolveProcessEnv, returning the paths of the temp files it created so a
- * caller (the exec CLI) can remove them later.
+ * caller (the exec CLI) can remove them later. Each path is pushed onto
+ * `tempFiles` as soon as its file exists, so a caller can also clean up if
+ * interrupted part-way.
  */
-export async function resolveEnv(options?: SecretOptions): Promise<string[]> {
+export async function resolveEnv(options?: SecretOptions, tempFiles: string[] = []): Promise<string[]> {
   const refs = Object.entries(process.env).filter(
     (entry): entry is [string, string] => entry[1]?.startsWith("sm://") ?? false,
   );
@@ -57,7 +59,6 @@ export async function resolveEnv(options?: SecretOptions): Promise<string[]> {
   // write fails, remove the temp files created so far so no secret is left
   // behind. (Files at explicit paths are not rolled back.)
   const values = new Map<string, string>();
-  const tempFiles: string[] = [];
   try {
     let i = 0;
     for (const [uri, { envVar, reference }] of references) {

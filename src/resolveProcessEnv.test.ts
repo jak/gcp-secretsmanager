@@ -185,4 +185,16 @@ describe("resolveProcessEnv", () => {
     expect(existsSync(created[0]!)).toBe(true);
     expect(process.env.B).toBe(path);
   });
+
+  it("resolveEnv records each temp file in the caller's array as it is created", async () => {
+    vi.stubEnv("A", "sm://p1-proj/a?destination=tempfile");
+    accessSecretVersionMock.mockImplementation(byName({ a: "va" }));
+
+    const { resolveEnv } = await import("./resolveProcessEnv.js");
+    const created: string[] = [];
+    const returned = await resolveEnv(undefined, created);
+
+    expect(created).toEqual([process.env.A]);
+    expect(returned).toBe(created);
+  });
 });

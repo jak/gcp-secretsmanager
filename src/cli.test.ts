@@ -6,7 +6,7 @@ describe("parseArgs", () => {
     expect(parseArgs(["exec", "--", "node", "-v"])).toEqual({ command: "node", args: ["-v"] });
   });
 
-  it.each([[[]], [["exec"]], [["exec", "node"]], [["exec", "--"]], [["run", "--", "x"]]])(
+  it.each([[[]], [["exec"]], [["exec", "node"]], [["exec", "--"]], [["run", "--", "x"]], [["exec", "--", ""]]])(
     "rejects %j",
     (argv) => {
       expect(parseArgs(argv)).toBeUndefined();

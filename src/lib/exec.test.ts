@@ -1,9 +1,9 @@
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ChildProcess } from "node:child_process";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { forwardedSignals, runExec } from "./exec.js";
+import { cleanupOnSignal, forwardedSignals, runExec } from "./exec.js";
 
 // Calls through to the real rm, recording whether exec's SIGTERM listener was
 // still installed at the time; rmFailure makes the next call reject.
@@ -23,7 +23,12 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 });
 
 const node = process.execPath;
-const scratch = () => mkdtempSync(join(tmpdir(), "gcp-sm-exec-test-"));
+const scratchDirs: string[] = [];
+const scratch = () => {
+  const dir = mkdtempSync(join(tmpdir(), "gcp-sm-exec-test-"));
+  scratchDirs.push(dir);
+  return dir;
+};
 
 const waitFor = async (path: string) => {
   for (let i = 0; i < 200 && !existsSync(path); i++) await new Promise((r) => setTimeout(r, 10));
@@ -35,6 +40,7 @@ describe("runExec", () => {
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
     fsState.listenersDuringRm.length = 0;
+    for (const dir of scratchDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
   });
 
   it("forwards no signals on Windows, where the console already delivers them", () => {
@@ -75,6 +81,16 @@ describe("runExec", () => {
     expect(await result).toEqual({ code: 5 });
   });
 
+  it("removes temp files when spawn throws", async () => {
+    vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    const temp = join(scratch(), "secret");
+    writeFileSync(temp, "s3cret");
+    const before = process.listenerCount("SIGTERM");
+    expect(await runExec(node, ["bad\0arg"], [temp])).toEqual({ code: 1 });
+    expect(existsSync(temp)).toBe(false);
+    expect(process.listenerCount("SIGTERM")).toBe(before);
+  });
+
   it("returns the child's exit code", async () => {
     expect(await runExec(node, ["-e", "process.exit(3)"], [])).toEqual({ code: 3 });
   });
@@ -90,16 +106,16 @@ describe("runExec", () => {
     expect(await runExec(node, ["-e", script, "--", "--version"], [])).toEqual({ code: 0 });
   });
 
-  it.skipIf(process.platform === "win32")("forwards SIGTERM to the child", async () => {
+  it.skipIf(process.platform === "win32")("forwards the signal it received to the child", async () => {
     const ready = join(scratch(), "ready");
     const script = `
-      process.on("SIGTERM", () => process.exit(42));
+      process.on("SIGUSR2", () => process.exit(42));
       require("node:fs").writeFileSync(${JSON.stringify(ready)}, "");
       setInterval(() => {}, 1000);
     `;
     const result = runExec(node, ["-e", script], []);
     await waitFor(ready);
-    process.emit("SIGTERM");
+    process.emit("SIGUSR2");
     expect(await result).toEqual({ code: 42 });
   });
 
@@ -135,5 +151,26 @@ describe("runExec", () => {
     const file = join(scratch(), "not-executable");
     writeFileSync(file, "#!/bin/sh\n", { mode: 0o644 });
     expect(await runExec(file, [], [])).toEqual({ code: 126 });
+  });
+});
+
+describe.skipIf(process.platform === "win32")("cleanupOnSignal", () => {
+  it("removes the temp files created so far and exits like a shell on a signal", async () => {
+    const temp = join(mkdtempSync(join(tmpdir(), "gcp-sm-exec-test-")), "secret");
+    const exit = vi.fn();
+    const tempFiles: string[] = [];
+    await cleanupOnSignal(tempFiles, async () => {
+      writeFileSync(temp, "s3cret");
+      tempFiles.push(temp);
+      process.emit("SIGTERM");
+    }, exit as (code: number) => never);
+    expect(existsSync(temp)).toBe(false);
+    expect(exit).toHaveBeenCalledWith(143);
+  });
+
+  it("removes its listeners and returns the result when no signal arrives", async () => {
+    const before = process.listenerCount("SIGTERM");
+    expect(await cleanupOnSignal([], async () => "done")).toBe("done");
+    expect(process.listenerCount("SIGTERM")).toBe(before);
   });
 });

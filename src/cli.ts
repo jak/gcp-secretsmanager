@@ -2,7 +2,7 @@
 import { realpathSync } from "node:fs";
 import { constants } from "node:os";
 import { pathToFileURL } from "node:url";
-import { runExec } from "./lib/exec.js";
+import { cleanupOnSignal, runExec } from "./lib/exec.js";
 import { resolveEnv } from "./resolveProcessEnv.js";
 
 const USAGE = "Usage: gcp-sm exec -- <command> [args...]\n";
@@ -10,7 +10,7 @@ const USAGE = "Usage: gcp-sm exec -- <command> [args...]\n";
 /** Parse `exec -- <command> [args...]` (argv without node and the script). */
 export function parseArgs(argv: string[]): { command: string; args: string[] } | undefined {
   const [subcommand, separator, command, ...args] = argv;
-  if (subcommand !== "exec" || separator !== "--" || command === undefined) return undefined;
+  if (subcommand !== "exec" || separator !== "--" || !command) return undefined;
   return { command, args };
 }
 
@@ -30,9 +30,9 @@ async function main(): Promise<never> {
     process.exit(2);
   }
 
-  let tempFiles: string[];
+  const tempFiles: string[] = [];
   try {
-    tempFiles = await resolveEnv();
+    await cleanupOnSignal(tempFiles, () => resolveEnv(undefined, tempFiles));
   } catch (err) {
     process.stderr.write(`gcp-sm: ${err instanceof Error ? err.message : String(err)}\n`);
     process.exit(1);
@@ -50,7 +50,13 @@ async function main(): Promise<never> {
   });
 }
 
-const entry = process.argv[1];
-if (entry && import.meta.url === pathToFileURL(realpathSync(entry)).href) {
-  await main();
-}
+// Run only as the entry point. npm's bin is a symlink, so compare real paths;
+// argv[1] may not name a file as-is (e.g. `node dist/cli` without ".js").
+const isEntryPoint = (entry: string | undefined) => {
+  try {
+    return entry !== undefined && import.meta.url === pathToFileURL(realpathSync(entry)).href;
+  } catch {
+    return entry !== undefined && import.meta.url === pathToFileURL(realpathSync(`${entry}.js`)).href;
+  }
+};
+if (isEntryPoint(process.argv[1])) await main();
