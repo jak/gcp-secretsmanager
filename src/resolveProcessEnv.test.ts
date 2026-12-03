@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -170,5 +170,31 @@ describe("resolveProcessEnv", () => {
 
     expect([...berglasFiles()].filter((f) => !before.has(f))).toEqual([]);
     expect(process.env.TMP_FIRST).toBe("sm://p1-proj/a?destination=tempfile");
+  });
+
+  it("resolveEnv returns the temp files it created, not explicit paths", async () => {
+    const path = join(mkdtempSync(join(tmpdir(), "gcp-sm-test-")), "key.bin");
+    vi.stubEnv("A", "sm://p1-proj/a?destination=tempfile");
+    vi.stubEnv("B", `sm://p1-proj/b?destination=${encodeURIComponent(path)}`);
+    accessSecretVersionMock.mockImplementation(byName({ a: "va", b: "vb" }));
+
+    const { resolveEnv } = await import("./resolveProcessEnv.js");
+    const created = await resolveEnv();
+
+    expect(created).toEqual([process.env.A]);
+    expect(existsSync(created[0]!)).toBe(true);
+    expect(process.env.B).toBe(path);
+  });
+
+  it("resolveEnv records each temp file in the caller's array as it is created", async () => {
+    vi.stubEnv("A", "sm://p1-proj/a?destination=tempfile");
+    accessSecretVersionMock.mockImplementation(byName({ a: "va" }));
+
+    const { resolveEnv } = await import("./resolveProcessEnv.js");
+    const created: string[] = [];
+    const returned = await resolveEnv(undefined, created);
+
+    expect(created).toEqual([process.env.A]);
+    expect(returned).toBe(created);
   });
 });

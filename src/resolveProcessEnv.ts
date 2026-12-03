@@ -4,7 +4,7 @@ import { accessSecret, decodeUtf8 } from "./lib/accessSecret.js";
 import { clientFor } from "./lib/client.js";
 import { parseSecretManagerUri } from "./lib/parseSecretManagerUri.js";
 import type { SecretOptions, SecretReference } from "./lib/types.js";
-import { isTempDestination, writeDestination } from "./lib/writeDestination.js";
+import { writeDestination } from "./lib/writeDestination.js";
 
 /**
  * Resolve all process.env variables that are secret manager references.
@@ -19,6 +19,16 @@ import { isTempDestination, writeDestination } from "./lib/writeDestination.js";
  * var to that file's path, as Berglas does.
  */
 export async function resolveProcessEnv(options?: SecretOptions): Promise<void> {
+  await resolveEnv(options);
+}
+
+/**
+ * resolveProcessEnv, returning the paths of the temp files it created so a
+ * caller (the exec CLI) can remove them later. Each path is pushed onto
+ * `tempFiles` as soon as its file exists, so a caller can also clean up if
+ * interrupted part-way.
+ */
+export async function resolveEnv(options?: SecretOptions, tempFiles: string[] = []): Promise<string[]> {
   const refs = Object.entries(process.env).filter(
     (entry): entry is [string, string] => entry[1]?.startsWith("sm://") ?? false,
   );
@@ -49,7 +59,6 @@ export async function resolveProcessEnv(options?: SecretOptions): Promise<void> 
   // write fails, remove the temp files created so far so no secret is left
   // behind. (Files at explicit paths are not rolled back.)
   const values = new Map<string, string>();
-  const tempFiles: string[] = [];
   try {
     let i = 0;
     for (const [uri, { envVar, reference }] of references) {
@@ -58,8 +67,9 @@ export async function resolveProcessEnv(options?: SecretOptions): Promise<void> 
         values.set(uri, value);
         continue;
       }
-      const path = await writeDestination(reference.destination!, value).catch(wrap(uri, envVar));
-      if (isTempDestination(reference.destination!)) tempFiles.push(path);
+      const path = await writeDestination(reference.destination!, value, (temp) => tempFiles.push(temp)).catch(
+        wrap(uri, envVar),
+      );
       values.set(uri, path);
     }
   } catch (err) {
@@ -70,4 +80,5 @@ export async function resolveProcessEnv(options?: SecretOptions): Promise<void> 
   for (const [envVar, uri] of refs) {
     process.env[envVar] = values.get(uri)!;
   }
+  return tempFiles;
 }

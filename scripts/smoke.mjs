@@ -1,6 +1,6 @@
 // Packs the package, installs the tarball into a throwaway project and imports
 // it with plain Node ESM (no bundler) — the way a consumer would.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -33,6 +33,24 @@ try {
   run("node", ["--input-type=module", "-e", check], work);
   // require(esm) (Node >= 20.19 / 22.12) and CJS-condition resolvers such as Jest.
   run("node", ["-e", 'require("@jakspalding/gcp-secretsmanager")'], work);
+
+  // The gcp-sm bin, as installed. No sm:// vars are set, so nothing is fetched.
+  const bin = join(work, "node_modules", ".bin", process.platform === "win32" ? "gcp-sm.cmd" : "gcp-sm");
+  const gcpSm = (...args) =>
+    spawnSync(bin, args, { cwd: work, env, stdio: "ignore", shell: process.platform === "win32" });
+  const expectExit = (what, result, expected) => {
+    const actual = { status: result.status, signal: result.signal };
+    if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+      throw new Error(`gcp-sm ${what}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+    }
+  };
+  expectExit("exit code", gcpSm("exec", "--", "node", "-e", "process.exit(3)"), { status: 3, signal: null });
+  expectExit("usage", gcpSm(), { status: 2, signal: null });
+  expectExit("missing command", gcpSm("exec", "--", "gcp-sm-no-such-command"), { status: 127, signal: null });
+  if (process.platform !== "win32") {
+    const killed = gcpSm("exec", "--", "node", "-e", "process.kill(process.pid, 'SIGTERM')");
+    expectExit("signal", killed, { status: null, signal: "SIGTERM" });
+  }
   console.log("smoke: OK");
 } catch (err) {
   // Child processes' stderr is already shown; this adds the script's own cause.

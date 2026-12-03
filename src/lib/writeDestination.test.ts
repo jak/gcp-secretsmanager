@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -62,5 +62,37 @@ describe("writeDestination", () => {
     }
 
     expect([...berglasFiles()].filter((f) => !before.has(f))).toEqual([]);
+  });
+
+  it("reports a new temp file before writing the secret", async () => {
+    ops.length = 0;
+    const created: string[] = [];
+    const path = await writeDestination("tempfile", Uint8Array.of(1), (p) => {
+      created.push(p);
+      ops.push("created");
+    });
+
+    expect(created).toEqual([path]);
+    expect(ops.indexOf("created")).toBeGreaterThan(-1);
+    expect(ops.indexOf("created")).toBeLessThan(ops.indexOf("fh:chmod"));
+  });
+
+  it("reports a temp file's path before creating it, so an interrupted open can't escape cleanup", async () => {
+    let existedWhenReported: boolean | undefined;
+    await writeDestination("tempfile", Uint8Array.of(1), (p) => {
+      existedWhenReported = existsSync(p);
+    });
+    expect(existedWhenReported).toBe(false);
+  });
+
+  it("doesn't report files at explicit paths", async () => {
+    const onCreated = vi.fn();
+    const dir = mkdtempSync(join(tmpdir(), "gcp-sm-test-"));
+    try {
+      await writeDestination(join(dir, "key"), Uint8Array.of(1), onCreated);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    expect(onCreated).not.toHaveBeenCalled();
   });
 });
