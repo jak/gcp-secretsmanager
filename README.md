@@ -7,6 +7,7 @@ from a [Berglas](https://github.com/GoogleCloudPlatform/berglas)-style format to
 - [Installation](#installation)
 - [Secret URIs](#secret-uris)
 - [API](#api)
+- [CLI](#cli)
 - [Examples](#examples)
 - [Migrating from 2.x](#migrating-from-2x)
 - [Contributing](#contributing)
@@ -83,6 +84,39 @@ Thrown when a secret can't be fetched or decoded. Properties:
 - `envVar` (string | undefined): the environment variable, when thrown by `resolveProcessEnv`.
 - `code` (number | undefined): the gRPC status code from Secret Manager, e.g. `5` (NOT_FOUND) or `7` (PERMISSION_DENIED).
 - `cause`: the underlying error.
+
+## CLI
+
+```sh
+gcp-sm exec -- <command> [args...]
+```
+
+Resolves `sm://` environment variables exactly like `resolveProcessEnv`, then runs the command with the
+resolved environment, like `berglas exec`. Use it for apps that read their config at startup and can't call
+the library first. Credentials come from [Application Default Credentials](https://cloud.google.com/docs/authentication/application-default-credentials).
+
+- If any secret can't be resolved, the error is printed and `gcp-sm` exits with `1` without running the command.
+- `SIGINT`, `SIGTERM`, `SIGHUP`, `SIGQUIT`, `SIGUSR1` and `SIGUSR2` are forwarded to the command, so
+  `docker stop` reaches your app.
+- When the command exits, temp files from `?destination=tempfile` are removed (files at explicit paths are kept).
+- `gcp-sm` exits with the command's exit code, or is killed by the same signal (exiting `128 + n` where that
+  isn't possible, e.g. as PID 1 in a container). It exits `127` if the command isn't found, `126` if it isn't
+  executable, and `2` on a usage error.
+
+In a Dockerfile, run the bin directly rather than through `npx`, which adds another process in between:
+
+```dockerfile
+ENTRYPOINT ["./node_modules/.bin/gcp-sm", "exec", "--"]
+CMD ["node", "server.js"]
+```
+
+Locally, from an npm script (which puts the installed bin on `PATH`):
+
+```json
+"scripts": {
+  "start": "gcp-sm exec -- node server.js"
+}
+```
 
 ## Examples
 
